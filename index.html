@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>LedgerFlow — Accounting System</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     :root {
       --bg: #f4f6f9;
@@ -1431,6 +1432,145 @@
     });
 
     render();
+  </script>
+
+  <!-- Supabase Auth Modal -->
+  <div class="modal-backdrop" id="authModal" style="z-index:300;">
+    <div class="modal" style="max-width:400px;">
+      <div class="modal-header">
+        <h3>Sign in to LedgerFlow Cloud</h3>
+        <button class="btn btn-sm" onclick="closeModal('authModal')">Use Local</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted" style="margin-bottom:12px;font-size:12.5px;">Connected to Supabase. Sign in or create an account to sync your books across devices.</p>
+        <div class="form-group" style="margin-bottom:10px;">
+          <label>Email</label>
+          <input type="email" id="authEmail" placeholder="you@company.com" />
+        </div>
+        <div class="form-group" style="margin-bottom:14px;">
+          <label>Password</label>
+          <input type="password" id="authPassword" placeholder="••••••••" />
+        </div>
+        <div id="authError" class="text-danger" style="font-size:12px;margin-bottom:10px;"></div>
+        <div style="display:flex;gap:8px;">
+          <button class="btn btn-primary" style="flex:1;" onclick="supaSignIn()">Sign In</button>
+          <button class="btn" style="flex:1;" onclick="supaSignUp()">Sign Up</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const SUPABASE_URL = 'https://iqohxtkdflankjgrdgpo.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_3FB2i_AiPP2hw2PNypJ6Iw_pnLbvHHe';
+    let supa = null;
+    let supaUser = null;
+
+    function initSupabaseUI() {
+      if (!window.supabase) return;
+      supa = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+      const controls = document.querySelector('.topbar-controls');
+      if (controls && !document.getElementById('cloudAuthBtn')) {
+        const btn = document.createElement('button');
+        btn.id = 'cloudAuthBtn';
+        btn.className = 'btn btn-sm';
+        btn.textContent = 'Cloud Login';
+        btn.onclick = () => {
+          if (supaUser) supaSignOut();
+          else openModal('authModal');
+        };
+        controls.appendChild(btn);
+      }
+
+      supa.auth.getSession().then(({ data }) => {
+        if (data && data.session) {
+          supaUser = data.session.user;
+          updateCloudBtn();
+          syncFromSupabase();
+        }
+      });
+
+      supa.auth.onAuthStateChange((_event, session) => {
+        supaUser = session ? session.user : null;
+        updateCloudBtn();
+        if (supaUser) syncFromSupabase();
+      });
+    }
+
+    function updateCloudBtn() {
+      const btn = document.getElementById('cloudAuthBtn');
+      if (!btn) return;
+      if (supaUser) {
+        btn.textContent = `Sign Out (${supaUser.email.split('@')[0]})`;
+        btn.className = 'btn btn-sm btn-success';
+      } else {
+        btn.textContent = 'Cloud Login';
+        btn.className = 'btn btn-sm';
+      }
+    }
+
+    async function supaSignIn() {
+      const email = document.getElementById('authEmail').value.trim();
+      const password = document.getElementById('authPassword').value;
+      const errEl = document.getElementById('authError');
+      errEl.textContent = '';
+      const { error } = await supa.auth.signInWithPassword({ email, password });
+      if (error) { errEl.textContent = error.message; return; }
+      closeModal('authModal');
+      toast('Signed in to Supabase Cloud');
+    }
+
+    async function supaSignUp() {
+      const email = document.getElementById('authEmail').value.trim();
+      const password = document.getElementById('authPassword').value;
+      const errEl = document.getElementById('authError');
+      errEl.textContent = '';
+      const { error } = await supa.auth.signUp({ email, password });
+      if (error) { errEl.textContent = error.message; return; }
+      toast('Account created! Check email or sign in.');
+    }
+
+    async function supaSignOut() {
+      await supa.auth.signOut();
+      supaUser = null;
+      updateCloudBtn();
+      toast('Signed out');
+    }
+
+    async function syncFromSupabase() {
+      if (!supa || !supaUser) return;
+      try {
+        const [{ data: accs }, { data: rates }] = await Promise.all([
+          supa.from('accounts').select('code,name,type').order('code'),
+          supa.from('exchange_rates').select('currency,rate_to_lyd')
+        ]);
+        if (accs && accs.length) state.accounts = accs;
+        if (rates && rates.length) {
+          rates.forEach(r => { state.rates[r.currency] = Number(r.rate_to_lyd); });
+        }
+        saveState();
+        render();
+        toast('Synced with Supabase');
+      } catch (e) {
+        console.warn('Supabase sync skipped:', e);
+      }
+    }
+
+    // Wrap saveState to also push audit entries when logged in
+    const _origLogAudit = logAudit;
+    logAudit = function(action) {
+      _origLogAudit(action);
+      if (supa && supaUser) {
+        supa.from('audit_log').insert({
+          user_id: supaUser.id,
+          user_role: state.role,
+          action
+        }).then(() => {});
+      }
+    };
+
+    initSupabaseUI();
   </script>
 </body>
 </html>
