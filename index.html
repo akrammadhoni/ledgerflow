@@ -1555,7 +1555,7 @@
         if (rates && rates.length) {
           rates.forEach(r => { state.rates[r.currency] = Number(r.rate_to_lyd); });
         }
-        if (jes && jes.length) {
+        if (jes && jes.length && !je2026Data) {
           state.journalEntries = jes.map(j => ({
             id: j.id,
             date: j.entry_date,
