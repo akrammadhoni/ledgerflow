@@ -1805,6 +1805,177 @@
       return map;
     }
 
+    let reportPeriodMode = 'yearly'; // yearly | quarterly | monthly
+    let reportQuarter = 'Q1';
+    let reportMonth = '01';
+    let jeSearch = '';
+
+    function filterLinesByPeriod(lines) {
+      if (reportPeriodMode === 'yearly') return lines;
+      return lines.filter(l => {
+        const m = (l.date || '').slice(5, 7);
+        if (!m) return false;
+        if (reportPeriodMode === 'monthly') return m === reportMonth;
+        const mi = parseInt(m, 10);
+        if (reportQuarter === 'Q1') return mi >= 1 && mi <= 3;
+        if (reportQuarter === 'Q2') return mi >= 4 && mi <= 6;
+        if (reportQuarter === 'Q3') return mi >= 7 && mi <= 9;
+        return mi >= 10 && mi <= 12;
+      });
+    }
+
+    const _origRenderDashboard = renderDashboard;
+    renderDashboard = function(el) {
+      if (!je2026Data) return _origRenderDashboard(el);
+      const map = computeJE2026ByAccount();
+      const all = Object.values(map);
+      const prepaidJV = (map['101085']?.amtUSD || 0);
+      const arBal = (map['101060']?.amtUSD || 0);
+      const rev = all.filter(a => a.fs === 'P&L' && a.accountType === 'Revenue').reduce((s, a) => s - a.amtUSD, 0);
+      const netIncome = all.filter(a => a.fs === 'P&L').reduce((s, a) => s - a.amtUSD, 0);
+      const expenses = rev - netIncome;
+      const maxBar = Math.max(Math.abs(rev), Math.abs(expenses), Math.abs(netIncome), Math.abs(prepaidJV), 1);
+
+      el.innerHTML = `
+        <div class="grid grid-4">
+          <div class="card kpi">
+            <div class="kpi-label">Prepaid JV Account</div>
+            <div class="kpi-value">${fmtUSD(prepaidJV)}</div>
+            <div class="kpi-sub">Account 101085</div>
+          </div>
+          <div class="card kpi">
+            <div class="kpi-label">Total Revenue</div>
+            <div class="kpi-value text-success">${fmtUSD(rev)}</div>
+            <div class="kpi-sub">JE 2026 (USD)</div>
+          </div>
+          <div class="card kpi">
+            <div class="kpi-label">Total Costs &amp; Exp.</div>
+            <div class="kpi-value text-danger">${fmtUSD(expenses)}</div>
+            <div class="kpi-sub">COGS + OpEx + G&amp;A + Tax</div>
+          </div>
+          <div class="card kpi">
+            <div class="kpi-label">Net Profit / (Loss)</div>
+            <div class="kpi-value ${netIncome >= 0 ? 'text-success' : 'text-danger'}">${fmtUSD(netIncome)}</div>
+            <div class="kpi-sub">AR (101060): ${fmtUSD(arBal)}</div>
+          </div>
+        </div>
+
+        <div class="grid grid-2 mt-16">
+          <div class="card">
+            <div class="card-header"><h2>Financial Snapshot (USD)</h2></div>
+            <div class="card-body">
+              <div class="bar-chart">
+                <div class="bar-row">
+                  <span class="bar-label">Prepaid JV</span>
+                  <div class="bar-track"><div class="bar-fill" style="width:${(Math.max(prepaidJV,0)/maxBar)*100}%;background:#0ea5e9"></div></div>
+                  <span class="bar-val">${fmtUSD(prepaidJV)}</span>
+                </div>
+                <div class="bar-row">
+                  <span class="bar-label">Revenue</span>
+                  <div class="bar-track"><div class="bar-fill" style="width:${(Math.max(rev,0)/maxBar)*100}%;background:var(--success)"></div></div>
+                  <span class="bar-val">${fmtUSD(rev)}</span>
+                </div>
+                <div class="bar-row">
+                  <span class="bar-label">Costs/Exp</span>
+                  <div class="bar-track"><div class="bar-fill" style="width:${(Math.max(expenses,0)/maxBar)*100}%;background:var(--danger)"></div></div>
+                  <span class="bar-val">${fmtUSD(expenses)}</span>
+                </div>
+                <div class="bar-row">
+                  <span class="bar-label">Net Profit</span>
+                  <div class="bar-track"><div class="bar-fill" style="width:${(Math.max(netIncome,0)/maxBar)*100}%;background:var(--primary)"></div></div>
+                  <span class="bar-val">${fmtUSD(netIncome)}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2>Recent Journal Entry Lines</h2>
+              <button class="btn btn-sm" onclick="navigate('journal')">View All (${je2026Data.jeLines.length})</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>JE#</th><th>Date</th><th>Account</th><th class="num">Amount USD</th></tr></thead>
+                <tbody>
+                  ${je2026Data.jeLines.slice(-6).reverse().map(l => `<tr>
+                    <td><strong>JE-${l.je}</strong></td>
+                    <td>${l.date}</td>
+                    <td>${l.name}</td>
+                    <td class="num">${fmtUSD(l.amtUSD)}</td>
+                  </tr>`).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    };
+
+    const _origRenderJournal = renderJournal;
+    renderJournal = function(el) {
+      if (!je2026Data) return _origRenderJournal(el);
+      const q = jeSearch.trim().toLowerCase();
+      const lines = je2026Data.jeLines.filter(l => {
+        if (!q) return true;
+        return (`je-${l.je} ${l.account} ${l.name} ${l.desc} ${l.sub} ${l.curr} ${l.date}`).toLowerCase().includes(q);
+      });
+      const totDr = lines.reduce((s, l) => s + l.dr, 0);
+      const totCr = lines.reduce((s, l) => s + l.cr, 0);
+
+      el.innerHTML = `
+        <div class="card">
+          <div class="card-header">
+            <h2>Journal Entry Records (${lines.length} of ${je2026Data.jeLines.length} lines)</h2>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <input type="text" placeholder="Search JE#, account, desc..." value="${jeSearch}" oninput="jeSearch=this.value;renderJournal(document.getElementById('content'))" style="min-width:200px;" />
+              <button class="btn btn-primary btn-sm" ${!canEdit() ? 'disabled' : ''} onclick="openNewJE()">+ New Journal Entry</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>JE#</th>
+                  <th>Date</th>
+                  <th>Acc.#</th>
+                  <th>Sub</th>
+                  <th>Account Name</th>
+                  <th>Curr.</th>
+                  <th class="num">FX</th>
+                  <th class="num">Amt Curr.</th>
+                  <th class="num">Dr. (USD)</th>
+                  <th class="num">Cr. (USD)</th>
+                  <th>Description</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${lines.map(l => `<tr>
+                  <td><strong>JE-${l.je}</strong></td>
+                  <td style="white-space:nowrap;">${l.date}</td>
+                  <td>${l.account}</td>
+                  <td class="muted">${l.sub || '—'}</td>
+                  <td>${l.name}</td>
+                  <td><span class="badge ${l.curr === 'USD' ? 'badge-blue' : 'badge-amber'}">${l.curr}</span></td>
+                  <td class="num">${l.fx ? l.fx.toFixed(2) : '1.00'}</td>
+                  <td class="num">${l.amtCurr.toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2})}</td>
+                  <td class="num">${l.dr ? fmtUSD(l.dr) : '—'}</td>
+                  <td class="num">${l.cr ? fmtUSD(Math.abs(l.cr)) : '—'}</td>
+                  <td style="max-width:220px;">${l.desc || '—'}</td>
+                </tr>`).join('')}
+                <tr style="background:var(--surface-2);font-weight:800;">
+                  <td colspan="8">Totals (Filtered)</td>
+                  <td class="num">${fmtUSD(totDr)}</td>
+                  <td class="num">${fmtUSD(Math.abs(totCr))}</td>
+                  <td></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    };
+
     function renderARAging(el) {
       if (!je2026Data || !je2026Data.arAging) {
         el.innerHTML = `<div class="card"><div class="card-body">Loading AR Aging data...</div></div>`;
@@ -1813,8 +1984,8 @@
       const rows = je2026Data.arAging;
       const totUSD = rows.filter(r => r.currency === 'USD').reduce((s, r) => s + r.total, 0);
       const totLYD = rows.filter(r => r.currency === 'LYD').reduce((s, r) => s + r.total, 0);
-      const b60_90_usd = rows.filter(r => r.currency === 'USD').reduce((s, r) => s + r.b60_90, 0);
-      const b120_usd = rows.filter(r => r.currency === 'USD').reduce((s, r) => s + r.b120, 0);
+      const b61_90_usd = rows.filter(r => r.currency === 'USD').reduce((s, r) => s + (r.b60_90 || 0), 0);
+      const b120_usd = rows.filter(r => r.currency === 'USD').reduce((s, r) => s + (r.b120 || 0), 0);
 
       el.innerHTML = `
         <div class="grid grid-4">
@@ -1829,8 +2000,8 @@
             <div class="kpi-sub">Open LYD invoices</div>
           </div>
           <div class="card kpi">
-            <div class="kpi-label">60 - 90 Days (USD)</div>
-            <div class="kpi-value">${fmtUSD(b60_90_usd)}</div>
+            <div class="kpi-label">61 - 90 Days (USD)</div>
+            <div class="kpi-value">${fmtUSD(b61_90_usd)}</div>
             <div class="kpi-sub">Aging bucket</div>
           </div>
           <div class="card kpi">
@@ -1852,8 +2023,11 @@
                   <th>Customer</th>
                   <th>Invoice #</th>
                   <th>Curr.</th>
-                  <th class="num">60 - 90 Days</th>
-                  <th class="num">120+ Days</th>
+                  <th class="num">0-30</th>
+                  <th class="num">31-60</th>
+                  <th class="num">61-90</th>
+                  <th class="num">91-120</th>
+                  <th class="num">120+</th>
                   <th class="num">Grand Total</th>
                 </tr>
               </thead>
@@ -1862,16 +2036,19 @@
                   <td><strong>${r.customer}</strong></td>
                   <td>${r.invoice}</td>
                   <td><span class="badge ${r.currency === 'USD' ? 'badge-blue' : 'badge-amber'}">${r.currency}</span></td>
+                  <td class="num">—</td>
+                  <td class="num">—</td>
                   <td class="num">${r.b60_90 ? r.b60_90.toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2}) : '—'}</td>
+                  <td class="num">—</td>
                   <td class="num">${r.b120 ? r.b120.toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2}) : '—'}</td>
                   <td class="num"><strong>${r.total.toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2})}</strong></td>
                 </tr>`).join('')}
                 <tr style="background:var(--surface-2);font-weight:800;">
-                  <td colspan="5">Total USD</td>
+                  <td colspan="8">Total USD</td>
                   <td class="num">${fmtUSD(totUSD)}</td>
                 </tr>
                 <tr style="background:var(--surface-2);font-weight:800;">
-                  <td colspan="5">Total LYD</td>
+                  <td colspan="8">Total LYD</td>
                   <td class="num">LYD ${totLYD.toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2})}</td>
                 </tr>
               </tbody>
@@ -1897,7 +2074,16 @@
     const _origRenderReports = renderReports;
     renderReports = function(el) {
       if (!je2026Data) return _origRenderReports(el);
-      const map = computeJE2026ByAccount();
+      const filteredLines = filterLinesByPeriod(je2026Data.jeLines);
+      const map = {};
+      filteredLines.forEach(l => {
+        if (!map[l.account]) {
+          map[l.account] = { code: l.account, name: l.name, accountType: l.accountType, fs: l.fs, dr: 0, cr: 0, amtUSD: 0 };
+        }
+        map[l.account].dr += l.dr;
+        map[l.account].cr += l.cr;
+        map[l.account].amtUSD += l.amtUSD;
+      });
       const all = Object.values(map).sort((a, b) => a.code.localeCompare(b.code));
       let bodyHtml = '';
 
@@ -1988,13 +2174,33 @@
           </table>`;
       }
 
+      const periodLabel = reportPeriodMode === 'yearly' ? 'Full Year 2026'
+        : reportPeriodMode === 'quarterly' ? `${reportQuarter} 2026`
+        : `Month ${reportMonth} / 2026`;
+
+      const months = ['01','02','03','04','05','06','07','08','09','10','11','12'];
+      const monthNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
       el.innerHTML = `
         <div class="card">
           <div class="card-header">
-            <h2>Financial Statements — JE 2026 (USD)</h2>
-            <span class="badge badge-green">284 active JE lines · Balanced</span>
+            <h2>Financial Statements — ${periodLabel} (USD)</h2>
+            <span class="badge badge-green">${filteredLines.length} lines</span>
           </div>
           <div class="card-body">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px;">
+              <button class="btn btn-sm ${reportPeriodMode === 'yearly' ? 'btn-primary' : ''}" onclick="reportPeriodMode='yearly';render()">Yearly</button>
+              <button class="btn btn-sm ${reportPeriodMode === 'quarterly' ? 'btn-primary' : ''}" onclick="reportPeriodMode='quarterly';render()">Quarterly</button>
+              <button class="btn btn-sm ${reportPeriodMode === 'monthly' ? 'btn-primary' : ''}" onclick="reportPeriodMode='monthly';render()">Monthly</button>
+              ${reportPeriodMode === 'quarterly' ? `
+                <select onchange="reportQuarter=this.value;render()">
+                  ${['Q1','Q2','Q3','Q4'].map(q => `<option value="${q}" ${reportQuarter===q?'selected':''}>${q}</option>`).join('')}
+                </select>` : ''}
+              ${reportPeriodMode === 'monthly' ? `
+                <select onchange="reportMonth=this.value;render()">
+                  ${months.map((m,i) => `<option value="${m}" ${reportMonth===m?'selected':''}>${monthNames[i]} (${m})</option>`).join('')}
+                </select>` : ''}
+            </div>
             <div class="tabs">
               <button class="tab-btn ${currentReportTab === 'tb' ? 'active' : ''}" onclick="currentReportTab='tb';render()">Trial Balance</button>
               <button class="tab-btn ${currentReportTab === 'pl' ? 'active' : ''}" onclick="currentReportTab='pl';render()">P&amp;L Statement</button>
