@@ -1541,13 +1541,46 @@
     async function syncFromSupabase() {
       if (!supa || !supaUser) return;
       try {
-        const [{ data: accs }, { data: rates }] = await Promise.all([
+        const [{ data: accs }, { data: rates }, { data: jes }, { data: invs }] = await Promise.all([
           supa.from('accounts').select('code,name,type').order('code'),
-          supa.from('exchange_rates').select('currency,rate_to_lyd')
+          supa.from('exchange_rates').select('currency,rate_to_lyd'),
+          supa.from('journal_entries').select('id,entry_date,description,currency,fx_rate,status,journal_lines(account_code,debit,credit,note)').order('entry_date', { ascending: false }),
+          supa.from('invoices').select('*').order('inv_date', { ascending: false })
         ]);
         if (accs && accs.length) state.accounts = accs;
         if (rates && rates.length) {
           rates.forEach(r => { state.rates[r.currency] = Number(r.rate_to_lyd); });
+        }
+        if (jes && jes.length) {
+          state.journalEntries = jes.map(j => ({
+            id: j.id,
+            date: j.entry_date,
+            description: j.description,
+            currency: j.currency,
+            rate: Number(j.fx_rate) || 1,
+            status: j.status,
+            lines: (j.journal_lines || []).map(l => ({
+              account: l.account_code,
+              debit: Number(l.debit) || 0,
+              credit: Number(l.credit) || 0,
+              note: l.note || ''
+            }))
+          }));
+        }
+        if (invs && invs.length) {
+          state.invoices = invs.map(i => ({
+            id: i.id,
+            type: i.type,
+            date: i.inv_date,
+            party: i.party,
+            description: i.description,
+            amount: Number(i.net_amount) || 0,
+            grossAmount: Number(i.gross_amount) || Number(i.net_amount) || 0,
+            currency: i.currency,
+            status: i.status,
+            almanara: i.split_meta?.almanara || undefined,
+            jvSplit: i.split_meta?.jvSplit || undefined
+          }));
         }
         saveState();
         render();
@@ -1557,7 +1590,59 @@
       }
     }
 
-    // Wrap saveState to also push audit entries when logged in
+    async function pushJE(je) {
+      if (!supa || !supaUser || !je) return;
+      try {
+        await supa.from('journal_entries').upsert({
+          id: je.id,
+          entry_date: je.date,
+          description: je.description,
+          currency: je.currency,
+          fx_rate: je.rate || 1,
+          status: je.status,
+          created_by: supaUser.id
+        });
+        await supa.from('journal_lines').delete().eq('journal_entry_id', je.id);
+        if (je.lines && je.lines.length) {
+          await supa.from('journal_lines').insert(je.lines.map(l => ({
+            journal_entry_id: je.id,
+            account_code: l.account,
+            debit: Number(l.debit) || 0,
+            credit: Number(l.credit) || 0,
+            note: l.note || null
+          })));
+        }
+      } catch (e) {
+        console.warn('Failed to push JE:', e);
+      }
+    }
+
+    async function pushInvoice(inv, jeId) {
+      if (!supa || !supaUser || !inv) return;
+      try {
+        const split_meta = (inv.almanara || inv.jvSplit)
+          ? { almanara: inv.almanara || null, jvSplit: inv.jvSplit || null }
+          : null;
+        await supa.from('invoices').upsert({
+          id: inv.id,
+          type: inv.type,
+          inv_date: inv.date,
+          party: inv.party,
+          description: inv.description,
+          gross_amount: inv.grossAmount || inv.amount,
+          net_amount: inv.amount,
+          currency: inv.currency,
+          status: inv.status,
+          split_meta,
+          journal_entry_id: jeId || null,
+          created_by: supaUser.id
+        });
+      } catch (e) {
+        console.warn('Failed to push invoice:', e);
+      }
+    }
+
+    // Wrap mutations to auto-push to Supabase when logged in
     const _origLogAudit = logAudit;
     logAudit = function(action) {
       _origLogAudit(action);
@@ -1567,6 +1652,62 @@
           user_role: state.role,
           action
         }).then(() => {});
+      }
+    };
+
+    const _origSaveJE = saveJournalEntry;
+    saveJournalEntry = function() {
+      const before = state.journalEntries.length;
+      _origSaveJE();
+      if (state.journalEntries.length > before) pushJE(state.journalEntries[0]);
+    };
+
+    const _origVoidJE = voidJE;
+    voidJE = function(id) {
+      _origVoidJE(id);
+      if (supa && supaUser) {
+        supa.from('journal_entries').update({ status: 'Voided' }).eq('id', id).then(() => {});
+      }
+    };
+
+    const _origSaveInvoice = saveInvoice;
+    saveInvoice = function() {
+      const beforeInv = state.invoices.length;
+      const beforeJE = state.journalEntries.length;
+      _origSaveInvoice();
+      const newJE = state.journalEntries.length > beforeJE ? state.journalEntries[0] : null;
+      if (newJE) pushJE(newJE);
+      if (state.invoices.length > beforeInv) pushInvoice(state.invoices[0], newJE ? newJE.id : null);
+    };
+
+    const _origMarkPaid = markPaid;
+    markPaid = function(id) {
+      const beforeJE = state.journalEntries.length;
+      _origMarkPaid(id);
+      const inv = state.invoices.find(i => i.id === id);
+      const newJE = state.journalEntries.length > beforeJE ? state.journalEntries[0] : null;
+      if (newJE) pushJE(newJE);
+      if (inv) pushInvoice(inv, newJE ? newJE.id : null);
+    };
+
+    const _origSaveAccount = saveAccount;
+    saveAccount = function() {
+      const before = state.accounts.length;
+      _origSaveAccount();
+      if (supa && supaUser && state.accounts.length > before) {
+        const acc = state.accounts[state.accounts.length - 1];
+        supa.from('accounts').upsert(acc).then(() => {});
+      }
+    };
+
+    const _origSaveRates = saveRates;
+    saveRates = function() {
+      _origSaveRates();
+      if (supa && supaUser) {
+        supa.from('exchange_rates').upsert([
+          { currency: 'USD', rate_to_lyd: state.rates.USD },
+          { currency: 'EUR', rate_to_lyd: state.rates.EUR }
+        ]).then(() => {});
       }
     };
 
