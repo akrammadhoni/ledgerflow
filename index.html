@@ -1551,7 +1551,7 @@
           supa.from('journal_entries').select('id,entry_date,description,currency,fx_rate,status,journal_lines(account_code,debit,credit,note)').order('entry_date', { ascending: false }),
           supa.from('invoices').select('*').order('inv_date', { ascending: false })
         ]);
-        if (accs && accs.length) state.accounts = accs;
+        if (accs && accs.length && !je2026Data) state.accounts = accs;
         if (rates && rates.length) {
           rates.forEach(r => { state.rates[r.currency] = Number(r.rate_to_lyd); });
         }
@@ -1895,23 +1895,33 @@
             </tbody>
           </table>`;
       } else if (currentReportTab === 'pl') {
-        const plRows = all.filter(a => a.fs === 'Income Statement');
+        const plRows = all.filter(a => a.fs === 'P&L');
+        const groupOrder = ['Revenue', 'Cost of Revenue', 'Selling & Operating Expenses', 'G&A Expenses', 'Taxes'];
         const groups = {};
         plRows.forEach(a => {
           const g = a.accountType || 'Other';
           if (!groups[g]) groups[g] = [];
           groups[g].push(a);
         });
+        const orderedKeys = [...groupOrder.filter(k => groups[k]), ...Object.keys(groups).filter(k => !groupOrder.includes(k))];
+        const revTot = (groups['Revenue'] || []).reduce((s, a) => s - a.amtUSD, 0);
+        const cogsTot = (groups['Cost of Revenue'] || []).reduce((s, a) => s - a.amtUSD, 0);
+        const grossProfit = revTot + cogsTot;
         const netIncome = plRows.reduce((s, a) => s - a.amtUSD, 0);
         bodyHtml = `
           <table>
             <thead><tr><th>Category / Account</th><th class="num">Amount (USD)</th></tr></thead>
             <tbody>
-              ${Object.entries(groups).map(([g, items]) => {
+              ${orderedKeys.map(g => {
+                const items = groups[g];
                 const sub = items.reduce((s, a) => s - a.amtUSD, 0);
+                const extra = g === 'Cost of Revenue'
+                  ? `<tr style="background:#f0fdf4;"><td><strong>Gross Profit</strong></td><td class="num"><strong class="${grossProfit >= 0 ? 'text-success' : 'text-danger'}">${fmtUSD(grossProfit)}</strong></td></tr>`
+                  : '';
                 return `<tr style="background:var(--surface-2);"><td colspan="2"><strong>${g}</strong></td></tr>`
                   + items.map(a => `<tr><td>${a.code} — ${a.name}</td><td class="num">${fmtUSD(-a.amtUSD)}</td></tr>`).join('')
-                  + `<tr><td><strong>${g} Total</strong></td><td class="num"><strong>${fmtUSD(sub)}</strong></td></tr>`;
+                  + `<tr><td><strong>${g} Total</strong></td><td class="num"><strong>${fmtUSD(sub)}</strong></td></tr>`
+                  + extra;
               }).join('')}
               <tr style="background:var(--primary-soft);font-size:14px;">
                 <td><strong>Net Profit / (Loss)</strong></td>
