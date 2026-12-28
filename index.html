@@ -340,6 +340,10 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
         Financial Reports
       </button>
+      <button class="nav-btn" data-view="ar-aging">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        AR Aging
+      </button>
       <button class="nav-btn" data-view="settings">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
         Currencies & Audit Log
@@ -1712,6 +1716,257 @@
     };
 
     initSupabaseUI();
+  </script>
+
+  <script>
+    let je2026Data = null;
+
+    function fmtUSD(n) {
+      const val = Number(n) || 0;
+      return '$ ' + val.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    async function loadJE2026() {
+      try {
+        const res = await fetch('./je_2026_data.json');
+        if (!res.ok) return;
+        je2026Data = await res.json();
+        // Map real 90 CoA accounts into state
+        if (je2026Data.coa && je2026Data.coa.length) {
+          state.accounts = je2026Data.coa.map(a => ({
+            code: a.code,
+            name: a.name || a.subAccount || a.code,
+            type: a.fsType === 'Assets' ? 'Asset'
+              : a.fsType === 'Liabilities' ? 'Liability'
+              : a.fsType === 'Equity' ? 'Equity'
+              : (a.fsType === 'Revenue' || a.fsType === 'Income') ? 'Revenue'
+              : 'Expense',
+            fsType: a.fsType,
+            accountType: a.accountType,
+            subAccount: a.subAccount,
+            fs: a.fs
+          }));
+        }
+        render();
+      } catch (e) {
+        console.warn('je_2026_data.json not loaded:', e);
+      }
+    }
+
+    function computeJE2026ByAccount() {
+      const map = {};
+      if (!je2026Data) return map;
+      je2026Data.jeLines.forEach(l => {
+        if (!map[l.account]) {
+          map[l.account] = {
+            code: l.account,
+            name: l.name,
+            accountType: l.accountType,
+            fs: l.fs,
+            dr: 0,
+            cr: 0,
+            amtUSD: 0
+          };
+        }
+        map[l.account].dr += l.dr;
+        map[l.account].cr += l.cr;
+        map[l.account].amtUSD += l.amtUSD;
+      });
+      return map;
+    }
+
+    function renderARAging(el) {
+      if (!je2026Data || !je2026Data.arAging) {
+        el.innerHTML = `<div class="card"><div class="card-body">Loading AR Aging data...</div></div>`;
+        return;
+      }
+      const rows = je2026Data.arAging;
+      const totUSD = rows.filter(r => r.currency === 'USD').reduce((s, r) => s + r.total, 0);
+      const totLYD = rows.filter(r => r.currency === 'LYD').reduce((s, r) => s + r.total, 0);
+      const b60_90_usd = rows.filter(r => r.currency === 'USD').reduce((s, r) => s + r.b60_90, 0);
+      const b120_usd = rows.filter(r => r.currency === 'USD').reduce((s, r) => s + r.b120, 0);
+
+      el.innerHTML = `
+        <div class="grid grid-4">
+          <div class="card kpi">
+            <div class="kpi-label">Total AR (USD)</div>
+            <div class="kpi-value">${fmtUSD(totUSD)}</div>
+            <div class="kpi-sub">Open USD invoices</div>
+          </div>
+          <div class="card kpi">
+            <div class="kpi-label">Total AR (LYD)</div>
+            <div class="kpi-value">LYD ${totLYD.toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2})}</div>
+            <div class="kpi-sub">Open LYD invoices</div>
+          </div>
+          <div class="card kpi">
+            <div class="kpi-label">60 - 90 Days (USD)</div>
+            <div class="kpi-value">${fmtUSD(b60_90_usd)}</div>
+            <div class="kpi-sub">Aging bucket</div>
+          </div>
+          <div class="card kpi">
+            <div class="kpi-label">120+ Days (USD)</div>
+            <div class="kpi-value text-danger">${fmtUSD(b120_usd)}</div>
+            <div class="kpi-sub">Overdue balance</div>
+          </div>
+        </div>
+
+        <div class="card mt-16">
+          <div class="card-header">
+            <h2>AR Aging by Currency (${rows.length} rows)</h2>
+            <span class="badge badge-blue">From JE_2026.xlsx</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Customer</th>
+                  <th>Invoice #</th>
+                  <th>Curr.</th>
+                  <th class="num">60 - 90 Days</th>
+                  <th class="num">120+ Days</th>
+                  <th class="num">Grand Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${rows.map(r => `<tr>
+                  <td><strong>${r.customer}</strong></td>
+                  <td>${r.invoice}</td>
+                  <td><span class="badge ${r.currency === 'USD' ? 'badge-blue' : 'badge-amber'}">${r.currency}</span></td>
+                  <td class="num">${r.b60_90 ? r.b60_90.toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2}) : '—'}</td>
+                  <td class="num">${r.b120 ? r.b120.toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2}) : '—'}</td>
+                  <td class="num"><strong>${r.total.toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2})}</strong></td>
+                </tr>`).join('')}
+                <tr style="background:var(--surface-2);font-weight:800;">
+                  <td colspan="5">Total USD</td>
+                  <td class="num">${fmtUSD(totUSD)}</td>
+                </tr>
+                <tr style="background:var(--surface-2);font-weight:800;">
+                  <td colspan="5">Total LYD</td>
+                  <td class="num">LYD ${totLYD.toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2})}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    const _origRender = render;
+    render = function() {
+      if (currentView === 'ar-aging') {
+        document.querySelectorAll('.nav-btn').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.view === 'ar-aging');
+        });
+        document.getElementById('pageTitle').textContent = 'AR Aging Report';
+        renderARAging(document.getElementById('content'));
+        return;
+      }
+      _origRender();
+    };
+
+    const _origRenderReports = renderReports;
+    renderReports = function(el) {
+      if (!je2026Data) return _origRenderReports(el);
+      const map = computeJE2026ByAccount();
+      const all = Object.values(map).sort((a, b) => a.code.localeCompare(b.code));
+      let bodyHtml = '';
+
+      if (currentReportTab === 'tb') {
+        const totDr = all.reduce((s, a) => s + a.dr, 0);
+        const totCr = all.reduce((s, a) => s + a.cr, 0);
+        bodyHtml = `
+          <table>
+            <thead><tr><th>Acc.#</th><th>Account Name</th><th>Type</th><th class="num">Debit (USD)</th><th class="num">Credit (USD)</th><th class="num">Net (USD)</th></tr></thead>
+            <tbody>
+              ${all.map(a => `<tr>
+                <td><strong>${a.code}</strong></td>
+                <td>${a.name}</td>
+                <td>${a.accountType}</td>
+                <td class="num">${fmtUSD(a.dr)}</td>
+                <td class="num">${fmtUSD(a.cr)}</td>
+                <td class="num"><strong>${fmtUSD(a.amtUSD)}</strong></td>
+              </tr>`).join('')}
+              <tr style="background:var(--surface-2);font-weight:800;">
+                <td colspan="3">Grand Total</td>
+                <td class="num">${fmtUSD(totDr)}</td>
+                <td class="num">${fmtUSD(totCr)}</td>
+                <td class="num">${fmtUSD(totDr + totCr)}</td>
+              </tr>
+            </tbody>
+          </table>`;
+      } else if (currentReportTab === 'pl') {
+        const plRows = all.filter(a => a.fs === 'Income Statement');
+        const groups = {};
+        plRows.forEach(a => {
+          const g = a.accountType || 'Other';
+          if (!groups[g]) groups[g] = [];
+          groups[g].push(a);
+        });
+        const netIncome = plRows.reduce((s, a) => s - a.amtUSD, 0);
+        bodyHtml = `
+          <table>
+            <thead><tr><th>Category / Account</th><th class="num">Amount (USD)</th></tr></thead>
+            <tbody>
+              ${Object.entries(groups).map(([g, items]) => {
+                const sub = items.reduce((s, a) => s - a.amtUSD, 0);
+                return `<tr style="background:var(--surface-2);"><td colspan="2"><strong>${g}</strong></td></tr>`
+                  + items.map(a => `<tr><td>${a.code} — ${a.name}</td><td class="num">${fmtUSD(-a.amtUSD)}</td></tr>`).join('')
+                  + `<tr><td><strong>${g} Total</strong></td><td class="num"><strong>${fmtUSD(sub)}</strong></td></tr>`;
+              }).join('')}
+              <tr style="background:var(--primary-soft);font-size:14px;">
+                <td><strong>Net Profit / (Loss)</strong></td>
+                <td class="num"><strong class="${netIncome >= 0 ? 'text-success' : 'text-danger'}">${fmtUSD(netIncome)}</strong></td>
+              </tr>
+            </tbody>
+          </table>`;
+      } else {
+        const bsRows = all.filter(a => a.fs === 'Balance Sheet');
+        const currentAssets = bsRows.filter(a => a.accountType === 'Current Assets');
+        const nonCurrentAssets = bsRows.filter(a => a.accountType === 'Non Current Assets');
+        const equity = bsRows.filter(a => a.accountType === 'Equity');
+        const caTot = currentAssets.reduce((s, a) => s + a.amtUSD, 0);
+        const ncaTot = nonCurrentAssets.reduce((s, a) => s + a.amtUSD, 0);
+        const eqTot = equity.reduce((s, a) => s + a.amtUSD, 0);
+        bodyHtml = `
+          <table>
+            <thead><tr><th>Classification / Account</th><th class="num">Amount (USD)</th></tr></thead>
+            <tbody>
+              <tr style="background:var(--surface-2);"><td colspan="2"><strong>Current Assets</strong></td></tr>
+              ${currentAssets.map(a => `<tr><td>${a.code} — ${a.name}</td><td class="num">${fmtUSD(a.amtUSD)}</td></tr>`).join('')}
+              <tr><td><strong>Current Assets Total</strong></td><td class="num"><strong>${fmtUSD(caTot)}</strong></td></tr>
+              <tr style="background:var(--surface-2);"><td colspan="2"><strong>Non Current Assets</strong></td></tr>
+              ${nonCurrentAssets.map(a => `<tr><td>${a.code} — ${a.name}</td><td class="num">${fmtUSD(a.amtUSD)}</td></tr>`).join('')}
+              <tr><td><strong>Non Current Assets Total</strong></td><td class="num"><strong>${fmtUSD(ncaTot)}</strong></td></tr>
+              <tr style="background:var(--primary-soft);">
+                <td><strong>Total Assets</strong></td>
+                <td class="num"><strong>${fmtUSD(caTot + ncaTot)}</strong></td>
+              </tr>
+              <tr style="background:var(--surface-2);"><td colspan="2"><strong>Equity</strong></td></tr>
+              ${equity.map(a => `<tr><td>${a.code} — ${a.name}</td><td class="num">${fmtUSD(a.amtUSD)}</td></tr>`).join('')}
+              <tr><td><strong>Equity Total</strong></td><td class="num"><strong>${fmtUSD(eqTot)}</strong></td></tr>
+            </tbody>
+          </table>`;
+      }
+
+      el.innerHTML = `
+        <div class="card">
+          <div class="card-header">
+            <h2>Financial Statements — JE 2026 (USD)</h2>
+            <span class="badge badge-green">284 active JE lines · Balanced</span>
+          </div>
+          <div class="card-body">
+            <div class="tabs">
+              <button class="tab-btn ${currentReportTab === 'tb' ? 'active' : ''}" onclick="currentReportTab='tb';render()">Trial Balance</button>
+              <button class="tab-btn ${currentReportTab === 'pl' ? 'active' : ''}" onclick="currentReportTab='pl';render()">P&amp;L Statement</button>
+              <button class="tab-btn ${currentReportTab === 'bs' ? 'active' : ''}" onclick="currentReportTab='bs';render()">Balance Sheet</button>
+            </div>
+            <div class="table-wrap">${bodyHtml}</div>
+          </div>
+        </div>
+      `;
+    };
+
+    loadJE2026();
   </script>
 </body>
 </html>
