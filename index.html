@@ -1,0 +1,1436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LedgerFlow — Accounting System</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --surface-2: #f8fafc;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --primary-soft: #eff6ff;
+      --success: #16a34a;
+      --success-soft: #f0fdf4;
+      --warning: #d97706;
+      --warning-soft: #fffbeb;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --sidebar: #0f172a;
+      --sidebar-text: #cbd5e1;
+      --sidebar-active: #1e293b;
+      --radius: 10px;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      min-height: 100vh;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      width: 240px;
+      background: var(--sidebar);
+      color: var(--sidebar-text);
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+    }
+    .brand {
+      padding: 20px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+    }
+    .brand-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: var(--primary);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      font-size: 15px;
+    }
+    .brand-text strong { display: block; color: #fff; font-size: 15px; letter-spacing: -0.01em; }
+    .brand-text span { font-size: 11px; color: #94a3b8; }
+
+    .nav { padding: 12px 10px; flex: 1; overflow-y: auto; }
+    .nav-btn {
+      width: 100%;
+      background: transparent;
+      border: none;
+      color: var(--sidebar-text);
+      padding: 10px 12px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      cursor: pointer;
+      font-size: 13.5px;
+      font-weight: 500;
+      text-align: left;
+      margin-bottom: 2px;
+      transition: background 0.15s, color 0.15s;
+    }
+    .nav-btn:hover { background: rgba(255,255,255,0.06); color: #fff; }
+    .nav-btn.active { background: var(--primary); color: #fff; }
+    .nav-btn svg { width: 17px; height: 17px; flex-shrink: 0; opacity: 0.9; }
+
+    .sidebar-footer {
+      padding: 14px 16px;
+      border-top: 1px solid rgba(255,255,255,0.08);
+      font-size: 12px;
+    }
+    .role-label { color: #94a3b8; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 4px; display: block; }
+    .sidebar-footer select {
+      width: 100%;
+      background: #1e293b;
+      color: #fff;
+      border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 6px;
+      padding: 6px 8px;
+      font-size: 12.5px;
+    }
+
+    /* Main */
+    .main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+    .topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    .topbar h1 { font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+    .topbar-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+    .content { padding: 24px; max-width: 1280px; width: 100%; margin: 0 auto; }
+
+    /* Buttons & Inputs */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      transition: all 0.15s;
+    }
+    .btn:hover:not(:disabled) { background: var(--surface-2); border-color: #cbd5e1; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+    .btn-danger { background: var(--danger-soft); color: var(--danger); border-color: #fecaca; }
+    .btn-danger:hover:not(:disabled) { background: #fee2e2; }
+    .btn-success { background: var(--success-soft); color: var(--success); border-color: #bbf7d0; }
+    .btn-sm { padding: 5px 10px; font-size: 12px; }
+
+    input, select, textarea {
+      font-family: inherit;
+      font-size: 13px;
+      padding: 7px 10px;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      background: var(--surface);
+      color: var(--text);
+      outline: none;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37,99,235,0.1); }
+
+    /* Cards & Grid */
+    .grid { display: grid; gap: 16px; }
+    .grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    @media (max-width: 1024px) {
+      .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .grid-2 { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 720px) {
+      body { flex-direction: column; }
+      .sidebar { width: 100%; height: auto; position: static; }
+      .nav { display: flex; flex-wrap: wrap; gap: 4px; }
+      .nav-btn { width: auto; }
+      .grid-4 { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+    .card-header {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .card-header h2 { font-size: 14.5px; font-weight: 700; }
+    .card-body { padding: 18px; }
+
+    .kpi { padding: 16px 18px; }
+    .kpi-label { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
+    .kpi-value { font-size: 22px; font-weight: 800; margin-top: 6px; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+    .kpi-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+    /* Tables */
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 10px 14px; text-align: left; border-bottom: 1px solid var(--border); }
+    th { background: var(--surface-2); font-weight: 600; color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.03em; white-space: nowrap; }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: #f8fafc; }
+
+    /* Badges */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+    }
+    .badge-blue { background: var(--primary-soft); color: var(--primary); }
+    .badge-green { background: var(--success-soft); color: var(--success); }
+    .badge-amber { background: var(--warning-soft); color: var(--warning); }
+    .badge-red { background: var(--danger-soft); color: var(--danger); }
+    .badge-gray { background: #f1f5f9; color: #475569; }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.45);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface);
+      border-radius: 12px;
+      width: 100%;
+      max-width: 680px;
+      max-height: 90vh;
+      overflow-y: auto;
+      box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25);
+    }
+    .modal-header { padding: 16px 20px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+    .modal-header h3 { font-size: 16px; font-weight: 700; }
+    .modal-body { padding: 20px; }
+    .modal-footer { padding: 14px 20px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 8px; }
+
+    .form-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-bottom: 14px; }
+    .form-group label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+    .form-group input, .form-group select { width: 100%; }
+
+    .je-line-row { display: grid; grid-template-columns: 2fr 1fr 1fr auto; gap: 8px; margin-bottom: 8px; align-items: center; }
+    .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 16px; }
+    .tab-btn {
+      padding: 9px 14px;
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 13px;
+      color: var(--muted);
+      border-bottom: 2px solid transparent;
+    }
+    .tab-btn.active { color: var(--primary); border-bottom-color: var(--primary); }
+
+    .alert { padding: 10px 14px; border-radius: 8px; font-size: 12.5px; margin-bottom: 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .alert-info { background: var(--primary-soft); color: #1e40af; border: 1px solid #bfdbfe; }
+    .alert-warn { background: var(--warning-soft); color: #92400e; border: 1px solid #fde68a; }
+
+    .bar-chart { display: flex; flex-direction: column; gap: 12px; }
+    .bar-row { display: flex; align-items: center; gap: 12px; }
+    .bar-label { width: 90px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+    .bar-track { flex: 1; height: 14px; background: #f1f5f9; border-radius: 999px; overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 999px; transition: width 0.3s ease; }
+    .bar-val { width: 110px; text-align: right; font-weight: 700; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+
+    .muted { color: var(--muted); }
+    .text-success { color: var(--success); }
+    .text-danger { color: var(--danger); }
+    .mt-16 { margin-top: 16px; }
+    .hidden { display: none !important; }
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: #0f172a;
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 500;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+      z-index: 200;
+      opacity: 0;
+      transform: translateY(10px);
+      transition: all 0.2s;
+      pointer-events: none;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+  </style>
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-icon">LF</div>
+      <div class="brand-text">
+        <strong>LedgerFlow</strong>
+        <span>Double-Entry Accounting</span>
+      </div>
+    </div>
+    <nav class="nav" id="nav">
+      <button class="nav-btn active" data-view="dashboard">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+        Dashboard
+      </button>
+      <button class="nav-btn" data-view="accounts">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+        Chart of Accounts
+      </button>
+      <button class="nav-btn" data-view="journal">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg>
+        Journal Entries
+      </button>
+      <button class="nav-btn" data-view="invoices">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/></svg>
+        Invoices & Bills
+      </button>
+      <button class="nav-btn" data-view="reports">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+        Financial Reports
+      </button>
+      <button class="nav-btn" data-view="settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        Currencies & Audit Log
+      </button>
+    </nav>
+    <div class="sidebar-footer">
+      <label class="role-label" for="roleSelect">Active User Role</label>
+      <select id="roleSelect">
+        <option value="Admin">Admin (Full Access)</option>
+        <option value="Accountant">Accountant (Post & Bill)</option>
+        <option value="Viewer">Viewer (Read-Only)</option>
+      </select>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <h1 id="pageTitle">Dashboard</h1>
+      <div class="topbar-controls">
+        <label class="muted" style="font-size:12px;font-weight:600;" for="displayCurrency">Display Currency:</label>
+        <select id="displayCurrency">
+          <option value="LYD">LYD (Base)</option>
+          <option value="USD">USD</option>
+          <option value="EUR">EUR</option>
+        </select>
+        <span id="roleBadge" class="badge badge-blue">Admin</span>
+      </div>
+    </header>
+    <div class="content" id="content"></div>
+  </main>
+
+  <!-- Journal Entry Modal -->
+  <div class="modal-backdrop" id="jeModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>New Journal Entry</h3>
+        <button class="btn btn-sm" onclick="closeModal('jeModal')">Close</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Date</label>
+            <input type="date" id="jeDate" />
+          </div>
+          <div class="form-group">
+            <label>Entry Currency</label>
+            <select id="jeCurrency">
+              <option value="LYD">LYD</option>
+              <option value="USD">USD</option>
+              <option value="EUR">EUR</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group" style="margin-bottom:14px;">
+          <label>Description / Memo</label>
+          <input type="text" id="jeDesc" placeholder="e.g., Monthly office rent payment" />
+        </div>
+        <div style="display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:8px;font-size:11.5px;font-weight:600;color:var(--muted);margin-bottom:6px;padding:0 2px;">
+          <span>Account</span><span>Debit</span><span>Credit</span><span></span>
+        </div>
+        <div id="jeLines"></div>
+        <button class="btn btn-sm" type="button" onclick="addJELine()">+ Add Line</button>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;padding:10px 12px;background:var(--surface-2);border-radius:8px;font-weight:700;">
+          <span>Totals:</span>
+          <span id="jeBalanceStatus">Debit: 0.00 | Credit: 0.00</span>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" onclick="closeModal('jeModal')">Cancel</button>
+        <button class="btn btn-primary" onclick="saveJournalEntry()">Post Entry</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Account Modal -->
+  <div class="modal-backdrop" id="accModal">
+    <div class="modal" style="max-width:460px;">
+      <div class="modal-header">
+        <h3>Add Account</h3>
+        <button class="btn btn-sm" onclick="closeModal('accModal')">Close</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Account Code</label>
+            <input type="text" id="accCode" placeholder="e.g., 5500" />
+          </div>
+          <div class="form-group">
+            <label>Account Type</label>
+            <select id="accType">
+              <option value="Asset">Asset</option>
+              <option value="Liability">Liability</option>
+              <option value="Equity">Equity</option>
+              <option value="Revenue">Revenue</option>
+              <option value="Expense">Expense</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Account Name</label>
+          <input type="text" id="accName" placeholder="e.g., Travel Expense" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" onclick="closeModal('accModal')">Cancel</button>
+        <button class="btn btn-primary" onclick="saveAccount()">Create Account</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Invoice / Bill Modal -->
+  <div class="modal-backdrop" id="invModal">
+    <div class="modal" style="max-width:620px;">
+      <div class="modal-header">
+        <h3 id="invModalTitle">New Invoice</h3>
+        <button class="btn btn-sm" onclick="closeModal('invModal')">Close</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Type</label>
+            <select id="invType" onchange="toggleAlmanaraSplit()">
+              <option value="Invoice">Customer Invoice (AR)</option>
+              <option value="Bill">Vendor Bill (AP)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Date</label>
+            <input type="date" id="invDate" />
+          </div>
+        </div>
+        <div class="form-group" style="margin-bottom:12px;">
+          <label>Party (Customer / Vendor)</label>
+          <input type="text" id="invParty" placeholder="e.g., Tripoli Tech Ltd" />
+        </div>
+        <div class="form-group" style="margin-bottom:12px;">
+          <label>Description</label>
+          <input type="text" id="invDesc" placeholder="e.g., Product sales" />
+        </div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Total Invoice Amount</label>
+            <input type="number" step="0.01" min="0" id="invAmount" placeholder="100000.00" oninput="updateAlmanaraPreview()" />
+          </div>
+          <div class="form-group">
+            <label>Currency</label>
+            <select id="invCurrency" onchange="updateAlmanaraPreview()">
+              <option value="USD">USD</option>
+              <option value="LYD">LYD</option>
+              <option value="EUR">EUR</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="almanaraSplitBox" style="margin-top:14px;padding:14px;background:var(--surface-2);border:1px solid var(--border);border-radius:8px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+            <label style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:13px;cursor:pointer;">
+              <input type="checkbox" id="invUseAlmanara" checked onchange="toggleAlmanaraSplit()" />
+              Enable Almanara Co. Split (Our Cut)
+            </label>
+            <span class="badge badge-blue">Auto-posts JE</span>
+          </div>
+          <div id="almanaraFields">
+            <div class="form-grid">
+              <div class="form-group">
+                <label>% Collection in USD</label>
+                <input type="number" step="0.01" min="0" max="100" id="invCollUSD" value="70" oninput="syncCollPct('USD')" />
+              </div>
+              <div class="form-group">
+                <label>% Collection in LYD</label>
+                <input type="number" step="0.01" min="0" max="100" id="invCollLYD" value="30" oninput="syncCollPct('LYD')" />
+              </div>
+            </div>
+            <div class="form-grid">
+              <div class="form-group">
+                <label>Almanara Co. Cut for USD (%)</label>
+                <input type="number" step="0.01" min="0" max="100" id="invCutUSD" value="30" oninput="updateAlmanaraPreview()" />
+              </div>
+              <div class="form-group">
+                <label>Almanara Co. Cut for LYD (%)</label>
+                <input type="number" step="0.01" min="0" max="100" id="invCutLYD" value="30" oninput="updateAlmanaraPreview()" />
+              </div>
+            </div>
+            <div class="form-group" style="margin-bottom:10px;">
+              <label>LYD FX Rate (1 USD = ? LYD)</label>
+              <input type="number" step="0.01" min="0.01" id="invFxRate" value="6.7" oninput="updateAlmanaraPreview()" />
+            </div>
+            <div id="almanaraPreview" style="background:#fff;border:1px solid var(--border);border-radius:7px;padding:10px 12px;font-size:12.5px;line-height:1.6;"></div>
+          </div>
+        </div>
+
+        <div id="jvSplitBox" style="display:none;margin-top:14px;padding:14px;background:var(--surface-2);border:1px solid var(--border);border-radius:8px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+            <label style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:13px;cursor:pointer;">
+              <input type="checkbox" id="invUseJV" checked onchange="toggleJVSplit()" />
+              3-Way Joint Venture Split (Deduct from Prepaid JV Cash)
+            </label>
+            <span class="badge badge-amber">33.33% Share</span>
+          </div>
+          <div id="jvFields">
+            <div class="form-grid">
+              <div class="form-group">
+                <label>Our Split Share (%)</label>
+                <input type="number" step="0.01" min="0" max="100" id="invJVShare" value="33.33" oninput="updateJVPreview()" />
+              </div>
+              <div class="form-group">
+                <label>Expense Account</label>
+                <select id="invJVAccount" onchange="updateJVPreview()">
+                  <option value="5200">5200 — Software & Utilities</option>
+                  <option value="5000">5000 — Rent Expense</option>
+                  <option value="5100">5100 — Salaries & Wages</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-group" style="margin-bottom:10px;">
+              <label>LYD FX Rate (1 USD = ? LYD)</label>
+              <input type="number" step="0.01" min="0.01" id="invJVFxRate" value="6.7" oninput="updateJVPreview()" />
+            </div>
+            <div id="jvPreview" style="background:#fff;border:1px solid var(--border);border-radius:7px;padding:10px 12px;font-size:12.5px;line-height:1.6;"></div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" onclick="closeModal('invModal')">Cancel</button>
+        <button class="btn btn-primary" onclick="saveInvoice()">Create & Record</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const STORAGE_KEY = 'ledgerflow_accounting_v1';
+
+    function defaultState() {
+      return {
+        role: 'Admin',
+        displayCurrency: 'LYD',
+        rates: { LYD: 1.0, USD: 4.85, EUR: 5.25 }, // 1 unit of currency = X LYD
+        accounts: [
+          { code: '1000', name: 'Cash & Bank', type: 'Asset' },
+          { code: '1050', name: 'Prepaid Joint Venture Cash', type: 'Asset' },
+          { code: '1100', name: 'Accounts Receivable', type: 'Asset' },
+          { code: '1200', name: 'Equipment', type: 'Asset' },
+          { code: '2000', name: 'Accounts Payable', type: 'Liability' },
+          { code: '2100', name: 'Taxes Payable', type: 'Liability' },
+          { code: '3000', name: "Owner's Equity", type: 'Equity' },
+          { code: '4000', name: 'Service Revenue', type: 'Revenue' },
+          { code: '4100', name: 'Product Sales', type: 'Revenue' },
+          { code: '5000', name: 'Rent Expense', type: 'Expense' },
+          { code: '5100', name: 'Salaries & Wages', type: 'Expense' },
+          { code: '5200', name: 'Software & Utilities', type: 'Expense' },
+        ],
+        journalEntries: [
+          {
+            id: 'JE-1001',
+            date: '2026-12-01',
+            description: 'Initial capital contribution',
+            currency: 'LYD',
+            rate: 1.0,
+            status: 'Posted',
+            lines: [
+              { account: '1000', debit: 120000, credit: 0 },
+              { account: '3000', debit: 0, credit: 120000 }
+            ]
+          },
+          {
+            id: 'JE-1002',
+            date: '2026-12-05',
+            description: 'Client retainer invoice INV-2001',
+            currency: 'USD',
+            rate: 4.85,
+            status: 'Posted',
+            lines: [
+              { account: '1000', debit: 8000, credit: 0 },
+              { account: '4000', debit: 0, credit: 8000 }
+            ]
+          },
+          {
+            id: 'JE-1003',
+            date: '2026-12-10',
+            description: 'Office rent - December',
+            currency: 'LYD',
+            rate: 1.0,
+            status: 'Posted',
+            lines: [
+              { account: '5000', debit: 6500, credit: 0 },
+              { account: '1000', debit: 0, credit: 6500 }
+            ]
+          },
+          {
+            id: 'JE-1004',
+            date: '2026-12-15',
+            description: 'Cloud hosting subscription',
+            currency: 'EUR',
+            rate: 5.25,
+            status: 'Posted',
+            lines: [
+              { account: '5200', debit: 400, credit: 0 },
+              { account: '1000', debit: 0, credit: 400 }
+            ]
+          },
+          {
+            id: 'JE-1005',
+            date: '2026-12-20',
+            description: 'Staff payroll - December',
+            currency: 'LYD',
+            rate: 1.0,
+            status: 'Posted',
+            lines: [
+              { account: '5100', debit: 14500, credit: 0 },
+              { account: '1000', debit: 0, credit: 14500 }
+            ]
+          }
+        ],
+        invoices: [
+          { id: 'INV-2001', type: 'Invoice', date: '2026-12-05', party: 'Tripoli Digital Co.', description: 'Web platform retainer', amount: 8000, currency: 'USD', status: 'Paid' },
+          { id: 'INV-2002', type: 'Invoice', date: '2026-12-22', party: 'Benghazi Logistics', description: 'ERP consulting phase 1', amount: 18500, currency: 'LYD', status: 'Unpaid' },
+          { id: 'BILL-3001', type: 'Bill', date: '2026-12-18', party: 'Al-Madina Office Supply', description: 'Hardware & desks', amount: 4200, currency: 'LYD', status: 'Unpaid' }
+        ],
+        auditLog: [
+          { time: '2026-12-01 09:00', user: 'Admin', action: 'Initialized chart of accounts and opening balance (JE-1001).' },
+          { time: '2026-12-05 11:20', user: 'Accountant', action: 'Marked INV-2001 as Paid (USD 8,000.00).' },
+          { time: '2026-12-20 16:45', user: 'Accountant', action: 'Posted payroll journal entry JE-1005 (LYD 14,500.00).' }
+        ]
+      };
+    }
+
+    let state = loadState();
+    let currentView = 'dashboard';
+    let currentReportTab = 'tb';
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {}
+      return defaultState();
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function logAudit(action) {
+      const now = new Date();
+      const stamp = now.toISOString().slice(0, 16).replace('T', ' ');
+      state.auditLog.unshift({ time: stamp, user: state.role, action });
+      if (state.auditLog.length > 200) state.auditLog.pop();
+      saveState();
+    }
+
+    function canEdit() {
+      return state.role === 'Admin' || state.role === 'Accountant';
+    }
+    function isAdmin() {
+      return state.role === 'Admin';
+    }
+
+    function fmt(amountLYD, currency = state.displayCurrency) {
+      const rate = state.rates[currency] || 1;
+      const converted = amountLYD / rate;
+      const formatted = converted.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      return `${currency} ${formatted}`;
+    }
+
+    function toast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      setTimeout(() => el.classList.remove('show'), 2600);
+    }
+
+    // Core Double-Entry Balance Calculation (in base LYD)
+    function computeBalances() {
+      const map = {};
+      state.accounts.forEach(a => {
+        map[a.code] = { ...a, debit: 0, credit: 0, balance: 0 };
+      });
+      state.journalEntries.filter(j => j.status === 'Posted').forEach(je => {
+        const rate = je.rate || state.rates[je.currency] || 1;
+        je.lines.forEach(line => {
+          if (!map[line.account]) return;
+          map[line.account].debit += (Number(line.debit) || 0) * rate;
+          map[line.account].credit += (Number(line.credit) || 0) * rate;
+        });
+      });
+      Object.values(map).forEach(acc => {
+        if (acc.type === 'Asset' || acc.type === 'Expense') {
+          acc.balance = acc.debit - acc.credit;
+        } else {
+          acc.balance = acc.credit - acc.debit;
+        }
+      });
+      return map;
+    }
+
+    function render() {
+      document.getElementById('roleSelect').value = state.role;
+      document.getElementById('displayCurrency').value = state.displayCurrency;
+      const badge = document.getElementById('roleBadge');
+      badge.textContent = state.role;
+      badge.className = 'badge ' + (state.role === 'Admin' ? 'badge-blue' : state.role === 'Accountant' ? 'badge-green' : 'badge-gray');
+
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.view === currentView);
+      });
+
+      const titles = {
+        dashboard: 'Dashboard',
+        accounts: 'Chart of Accounts',
+        journal: 'Journal Entries',
+        invoices: 'Invoices & Bills',
+        reports: 'Financial Reports',
+        settings: 'Currencies & Audit Log'
+      };
+      document.getElementById('pageTitle').textContent = titles[currentView];
+
+      const container = document.getElementById('content');
+      if (currentView === 'dashboard') renderDashboard(container);
+      else if (currentView === 'accounts') renderAccounts(container);
+      else if (currentView === 'journal') renderJournal(container);
+      else if (currentView === 'invoices') renderInvoices(container);
+      else if (currentView === 'reports') renderReports(container);
+      else if (currentView === 'settings') renderSettings(container);
+    }
+
+    function renderDashboard(el) {
+      const bal = computeBalances();
+      const revenue = Object.values(bal).filter(a => a.type === 'Revenue').reduce((s, a) => s + a.balance, 0);
+      const expenses = Object.values(bal).filter(a => a.type === 'Expense').reduce((s, a) => s + a.balance, 0);
+      const netIncome = revenue - expenses;
+      const cash = (bal['1000']?.balance || 0);
+      const openAR = state.invoices.filter(i => i.type === 'Invoice' && i.status === 'Unpaid').reduce((s, i) => s + i.amount * (state.rates[i.currency] || 1), 0);
+      const openAP = state.invoices.filter(i => i.type === 'Bill' && i.status === 'Unpaid').reduce((s, i) => s + i.amount * (state.rates[i.currency] || 1), 0);
+      const maxBar = Math.max(revenue, expenses, Math.abs(netIncome), cash, 1);
+
+      el.innerHTML = `
+        ${!canEdit() ? `<div class="alert alert-info">You are in <strong>Viewer</strong> (read-only) mode. Switch your role in the sidebar to create or post transactions.</div>` : ''}
+        <div class="grid grid-4">
+          <div class="card kpi">
+            <div class="kpi-label">Cash & Bank</div>
+            <div class="kpi-value">${fmt(cash)}</div>
+            <div class="kpi-sub">Account 1000</div>
+          </div>
+          <div class="card kpi">
+            <div class="kpi-label">Total Revenue</div>
+            <div class="kpi-value text-success">${fmt(revenue)}</div>
+            <div class="kpi-sub">Posted income</div>
+          </div>
+          <div class="card kpi">
+            <div class="kpi-label">Total Expenses</div>
+            <div class="kpi-value text-danger">${fmt(expenses)}</div>
+            <div class="kpi-sub">Operating costs</div>
+          </div>
+          <div class="card kpi">
+            <div class="kpi-label">Net Income</div>
+            <div class="kpi-value ${netIncome >= 0 ? 'text-success' : 'text-danger'}">${fmt(netIncome)}</div>
+            <div class="kpi-sub">AR: ${fmt(openAR)} · AP: ${fmt(openAP)}</div>
+          </div>
+        </div>
+
+        <div class="grid grid-2 mt-16">
+          <div class="card">
+            <div class="card-header"><h2>Financial Snapshot</h2></div>
+            <div class="card-body">
+              <div class="bar-chart">
+                <div class="bar-row">
+                  <span class="bar-label">Revenue</span>
+                  <div class="bar-track"><div class="bar-fill" style="width:${(revenue/maxBar)*100}%;background:var(--success)"></div></div>
+                  <span class="bar-val">${fmt(revenue)}</span>
+                </div>
+                <div class="bar-row">
+                  <span class="bar-label">Expenses</span>
+                  <div class="bar-track"><div class="bar-fill" style="width:${(expenses/maxBar)*100}%;background:var(--danger)"></div></div>
+                  <span class="bar-val">${fmt(expenses)}</span>
+                </div>
+                <div class="bar-row">
+                  <span class="bar-label">Net Income</span>
+                  <div class="bar-track"><div class="bar-fill" style="width:${(Math.max(netIncome,0)/maxBar)*100}%;background:var(--primary)"></div></div>
+                  <span class="bar-val">${fmt(netIncome)}</span>
+                </div>
+                <div class="bar-row">
+                  <span class="bar-label">Cash</span>
+                  <div class="bar-track"><div class="bar-fill" style="width:${(Math.max(cash,0)/maxBar)*100}%;background:#0ea5e9"></div></div>
+                  <span class="bar-val">${fmt(cash)}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2>Recent Journal Entries</h2>
+              <button class="btn btn-sm" onclick="navigate('journal')">View All</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>ID</th><th>Date</th><th>Description</th><th class="num">Total</th></tr></thead>
+                <tbody>
+                  ${state.journalEntries.slice(0, 5).map(je => {
+                    const total = je.lines.reduce((s, l) => s + (Number(l.debit) || 0), 0) * (je.rate || 1);
+                    return `<tr>
+                      <td><strong>${je.id}</strong></td>
+                      <td>${je.date}</td>
+                      <td>${je.description}</td>
+                      <td class="num">${fmt(total)}</td>
+                    </tr>`;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderAccounts(el) {
+      const bal = computeBalances();
+      const rows = Object.values(bal).sort((a, b) => a.code.localeCompare(b.code));
+      el.innerHTML = `
+        <div class="card">
+          <div class="card-header">
+            <h2>Chart of Accounts (${rows.length})</h2>
+            <button class="btn btn-primary btn-sm" ${!isAdmin() ? 'disabled' : ''} onclick="openModal('accModal')">+ Add Account</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Code</th><th>Account Name</th><th>Type</th><th class="num">Debits</th><th class="num">Credits</th><th class="num">Balance</th></tr></thead>
+              <tbody>
+                ${rows.map(a => `<tr>
+                  <td><strong>${a.code}</strong></td>
+                  <td>${a.name}</td>
+                  <td><span class="badge ${a.type === 'Asset' ? 'badge-blue' : a.type === 'Revenue' ? 'badge-green' : a.type === 'Expense' ? 'badge-red' : 'badge-amber'}">${a.type}</span></td>
+                  <td class="num">${fmt(a.debit)}</td>
+                  <td class="num">${fmt(a.credit)}</td>
+                  <td class="num"><strong>${fmt(a.balance)}</strong></td>
+                </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderJournal(el) {
+      el.innerHTML = `
+        <div class="card">
+          <div class="card-header">
+            <h2>Journal Entries (${state.journalEntries.length})</h2>
+            <button class="btn btn-primary btn-sm" ${!canEdit() ? 'disabled' : ''} onclick="openNewJE()">+ New Journal Entry</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Entry ID</th><th>Date</th><th>Description</th><th>Currency</th><th class="num">Amount (Base)</th><th>Status</th><th>Action</th></tr></thead>
+              <tbody>
+                ${state.journalEntries.map(je => {
+                  const totalOrig = je.lines.reduce((s, l) => s + (Number(l.debit) || 0), 0);
+                  const totalBase = totalOrig * (je.rate || 1);
+                  return `<tr>
+                    <td><strong>${je.id}</strong></td>
+                    <td>${je.date}</td>
+                    <td>${je.description}</td>
+                    <td>${je.currency} ${je.rate !== 1 ? `<span class="muted">(@${je.rate})</span>` : ''}</td>
+                    <td class="num">${fmt(totalBase)}</td>
+                    <td><span class="badge ${je.status === 'Posted' ? 'badge-green' : 'badge-gray'}">${je.status}</span></td>
+                    <td>
+                      ${je.status === 'Posted' && isAdmin() ? `<button class="btn btn-danger btn-sm" onclick="voidJE('${je.id}')">Void</button>` : '<span class="muted">—</span>'}
+                    </td>
+                  </tr>`;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderInvoices(el) {
+      el.innerHTML = `
+        <div class="card">
+          <div class="card-header">
+            <h2>Invoices & Bills (${state.invoices.length})</h2>
+            <button class="btn btn-primary btn-sm" ${!canEdit() ? 'disabled' : ''} onclick="openNewInv()">+ New Invoice / Bill</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>ID</th><th>Type</th><th>Date</th><th>Party</th><th>Description</th><th class="num">Amount</th><th>Status</th><th>Action</th></tr></thead>
+              <tbody>
+                ${state.invoices.map(inv => {
+                  const baseAmt = inv.amount * (state.rates[inv.currency] || 1);
+                  return `<tr>
+                    <td><strong>${inv.id}</strong></td>
+                    <td><span class="badge ${inv.type === 'Invoice' ? 'badge-blue' : 'badge-amber'}">${inv.type}</span></td>
+                    <td>${inv.date}</td>
+                    <td>${inv.party}</td>
+                    <td>${inv.description}</td>
+                    <td class="num">${inv.currency} ${inv.amount.toLocaleString(undefined, {minimumFractionDigits:2})} <div class="muted" style="font-size:11px;">${fmt(baseAmt)}</div></td>
+                    <td><span class="badge ${inv.status === 'Paid' ? 'badge-green' : 'badge-amber'}">${inv.status}</span></td>
+                    <td>
+                      ${inv.status === 'Unpaid' && canEdit() ? `<button class="btn btn-success btn-sm" onclick="markPaid('${inv.id}')">Mark Paid</button>` : '<span class="muted">—</span>'}
+                    </td>
+                  </tr>`;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderReports(el) {
+      const bal = computeBalances();
+      const all = Object.values(bal).sort((a, b) => a.code.localeCompare(b.code));
+      let bodyHtml = '';
+
+      if (currentReportTab === 'tb') {
+        const totalD = all.reduce((s, a) => s + a.debit, 0);
+        const totalC = all.reduce((s, a) => s + a.credit, 0);
+        bodyHtml = `
+          <table>
+            <thead><tr><th>Code</th><th>Account</th><th class="num">Debit</th><th class="num">Credit</th></tr></thead>
+            <tbody>
+              ${all.map(a => `<tr><td>${a.code}</td><td>${a.name}</td><td class="num">${fmt(a.debit)}</td><td class="num">${fmt(a.credit)}</td></tr>`).join('')}
+              <tr style="background:var(--surface-2);font-weight:800;">
+                <td colspan="2">Total</td>
+                <td class="num">${fmt(totalD)}</td>
+                <td class="num">${fmt(totalC)}</td>
+              </tr>
+            </tbody>
+          </table>`;
+      } else if (currentReportTab === 'pl') {
+        const revs = all.filter(a => a.type === 'Revenue');
+        const exps = all.filter(a => a.type === 'Expense');
+        const totRev = revs.reduce((s, a) => s + a.balance, 0);
+        const totExp = exps.reduce((s, a) => s + a.balance, 0);
+        const net = totRev - totExp;
+        bodyHtml = `
+          <table>
+            <thead><tr><th>Account</th><th class="num">Amount</th></tr></thead>
+            <tbody>
+              <tr style="background:var(--surface-2);"><td colspan="2"><strong>Revenue</strong></td></tr>
+              ${revs.map(a => `<tr><td>${a.code} — ${a.name}</td><td class="num">${fmt(a.balance)}</td></tr>`).join('')}
+              <tr><td><strong>Total Revenue</strong></td><td class="num"><strong>${fmt(totRev)}</strong></td></tr>
+              <tr style="background:var(--surface-2);"><td colspan="2"><strong>Expenses</strong></td></tr>
+              ${exps.map(a => `<tr><td>${a.code} — ${a.name}</td><td class="num">${fmt(a.balance)}</td></tr>`).join('')}
+              <tr><td><strong>Total Expenses</strong></td><td class="num"><strong>${fmt(totExp)}</strong></td></tr>
+              <tr style="background:var(--primary-soft);font-size:14px;">
+                <td><strong>Net Income</strong></td>
+                <td class="num"><strong class="${net >= 0 ? 'text-success' : 'text-danger'}">${fmt(net)}</strong></td>
+              </tr>
+            </tbody>
+          </table>`;
+      } else {
+        const assets = all.filter(a => a.type === 'Asset');
+        const liabs = all.filter(a => a.type === 'Liability');
+        const eqs = all.filter(a => a.type === 'Equity');
+        const netIncome = all.filter(a => a.type === 'Revenue').reduce((s, a) => s + a.balance, 0) - all.filter(a => a.type === 'Expense').reduce((s, a) => s + a.balance, 0);
+        const totA = assets.reduce((s, a) => s + a.balance, 0);
+        const totL = liabs.reduce((s, a) => s + a.balance, 0);
+        const totE = eqs.reduce((s, a) => s + a.balance, 0) + netIncome;
+        bodyHtml = `
+          <table>
+            <thead><tr><th>Account</th><th class="num">Balance</th></tr></thead>
+            <tbody>
+              <tr style="background:var(--surface-2);"><td colspan="2"><strong>Assets</strong></td></tr>
+              ${assets.map(a => `<tr><td>${a.code} — ${a.name}</td><td class="num">${fmt(a.balance)}</td></tr>`).join('')}
+              <tr><td><strong>Total Assets</strong></td><td class="num"><strong>${fmt(totA)}</strong></td></tr>
+              <tr style="background:var(--surface-2);"><td colspan="2"><strong>Liabilities</strong></td></tr>
+              ${liabs.map(a => `<tr><td>${a.code} — ${a.name}</td><td class="num">${fmt(a.balance)}</td></tr>`).join('')}
+              <tr><td><strong>Total Liabilities</strong></td><td class="num"><strong>${fmt(totL)}</strong></td></tr>
+              <tr style="background:var(--surface-2);"><td colspan="2"><strong>Equity</strong></td></tr>
+              ${eqs.map(a => `<tr><td>${a.code} — ${a.name}</td><td class="num">${fmt(a.balance)}</td></tr>`).join('')}
+              <tr><td>Retained Earnings (Current Net Income)</td><td class="num">${fmt(netIncome)}</td></tr>
+              <tr style="background:var(--primary-soft);">
+                <td><strong>Total Liabilities & Equity</strong></td>
+                <td class="num"><strong>${fmt(totL + totE)}</strong></td>
+              </tr>
+            </tbody>
+          </table>`;
+      }
+
+      el.innerHTML = `
+        <div class="card">
+          <div class="card-header">
+            <h2>Financial Reports (${state.displayCurrency})</h2>
+            <button class="btn btn-sm" onclick="exportCSV()">Export CSV</button>
+          </div>
+          <div class="card-body">
+            <div class="tabs">
+              <button class="tab-btn ${currentReportTab === 'tb' ? 'active' : ''}" onclick="currentReportTab='tb';render()">Trial Balance</button>
+              <button class="tab-btn ${currentReportTab === 'pl' ? 'active' : ''}" onclick="currentReportTab='pl';render()">Profit & Loss</button>
+              <button class="tab-btn ${currentReportTab === 'bs' ? 'active' : ''}" onclick="currentReportTab='bs';render()">Balance Sheet</button>
+            </div>
+            <div class="table-wrap">${bodyHtml}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderSettings(el) {
+      el.innerHTML = `
+        <div class="grid grid-2">
+          <div class="card">
+            <div class="card-header"><h2>Multi-Currency Exchange Rates</h2></div>
+            <div class="card-body">
+              <p class="muted" style="margin-bottom:14px;">Base currency is <strong>LYD (1.00)</strong>. Define how many LYD equal 1 unit of foreign currency.</p>
+              <div class="form-group" style="margin-bottom:12px;">
+                <label>1 USD in LYD</label>
+                <input type="number" step="0.01" id="rateUSD" value="${state.rates.USD}" ${!isAdmin() ? 'disabled' : ''} />
+              </div>
+              <div class="form-group" style="margin-bottom:14px;">
+                <label>1 EUR in LYD</label>
+                <input type="number" step="0.01" id="rateEUR" value="${state.rates.EUR}" ${!isAdmin() ? 'disabled' : ''} />
+              </div>
+              <div style="display:flex;gap:8px;">
+                <button class="btn btn-primary" ${!isAdmin() ? 'disabled' : ''} onclick="saveRates()">Update Rates</button>
+                <button class="btn btn-danger" ${!isAdmin() ? 'disabled' : ''} onclick="resetDemo()">Reset Demo Data</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><h2>Audit Log (${state.auditLog.length})</h2></div>
+            <div class="table-wrap" style="max-height:360px;overflow-y:auto;">
+              <table>
+                <thead><tr><th>Timestamp</th><th>Role</th><th>Action</th></tr></thead>
+                <tbody>
+                  ${state.auditLog.map(l => `<tr>
+                    <td style="white-space:nowrap;" class="muted">${l.time}</td>
+                    <td><span class="badge badge-gray">${l.user}</span></td>
+                    <td>${l.action}</td>
+                  </tr>`).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // Actions
+    function navigate(view) { currentView = view; render(); }
+    function openModal(id) { document.getElementById(id).classList.add('open'); }
+    function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+    function openNewJE() {
+      document.getElementById('jeDate').value = new Date().toISOString().slice(0, 10);
+      document.getElementById('jeDesc').value = '';
+      document.getElementById('jeCurrency').value = state.displayCurrency;
+      document.getElementById('jeLines').innerHTML = '';
+      addJELine();
+      addJELine();
+      updateJEBalance();
+      openModal('jeModal');
+    }
+
+    function addJELine() {
+      const wrap = document.getElementById('jeLines');
+      const row = document.createElement('div');
+      row.className = 'je-line-row';
+      row.innerHTML = `
+        <select class="je-acc">
+          ${state.accounts.map(a => `<option value="${a.code}">${a.code} — ${a.name}</option>`).join('')}
+        </select>
+        <input type="number" step="0.01" min="0" class="je-debit" placeholder="0.00" oninput="updateJEBalance()" />
+        <input type="number" step="0.01" min="0" class="je-credit" placeholder="0.00" oninput="updateJEBalance()" />
+        <button class="btn btn-sm" type="button" onclick="this.parentElement.remove();updateJEBalance()">×</button>
+      `;
+      wrap.appendChild(row);
+    }
+
+    function updateJEBalance() {
+      let d = 0, c = 0;
+      document.querySelectorAll('.je-line-row').forEach(r => {
+        d += parseFloat(r.querySelector('.je-debit').value) || 0;
+        c += parseFloat(r.querySelector('.je-credit').value) || 0;
+      });
+      const el = document.getElementById('jeBalanceStatus');
+      const ok = d > 0 && Math.abs(d - c) < 0.001;
+      el.textContent = `Debit: ${d.toFixed(2)} | Credit: ${c.toFixed(2)} ${ok ? '✓ Balanced' : '⚠ Unbalanced'}`;
+      el.style.color = ok ? 'var(--success)' : 'var(--danger)';
+    }
+
+    function saveJournalEntry() {
+      const date = document.getElementById('jeDate').value;
+      const currency = document.getElementById('jeCurrency').value;
+      const description = document.getElementById('jeDesc').value.trim();
+      const lines = [];
+      let d = 0, c = 0;
+      document.querySelectorAll('.je-line-row').forEach(r => {
+        const account = r.querySelector('.je-acc').value;
+        const debit = parseFloat(r.querySelector('.je-debit').value) || 0;
+        const credit = parseFloat(r.querySelector('.je-credit').value) || 0;
+        if (debit > 0 || credit > 0) {
+          lines.push({ account, debit, credit });
+          d += debit; c += credit;
+        }
+      });
+      if (!description) return toast('Please enter a description.');
+      if (lines.length < 2 || Math.abs(d - c) > 0.001 || d === 0) return toast('Entry must balance (Debits = Credits > 0).');
+      const id = 'JE-' + (1001 + state.journalEntries.length);
+      state.journalEntries.unshift({ id, date, description, currency, rate: state.rates[currency] || 1, status: 'Posted', lines });
+      logAudit(`Posted journal entry ${id} (${currency} ${d.toFixed(2)}) — ${description}.`);
+      closeModal('jeModal');
+      toast(`Posted ${id}`);
+      render();
+    }
+
+    function voidJE(id) {
+      const je = state.journalEntries.find(j => j.id === id);
+      if (!je) return;
+      je.status = 'Voided';
+      logAudit(`Voided journal entry ${id}.`);
+      toast(`Voided ${id}`);
+      render();
+    }
+
+    function saveAccount() {
+      const code = document.getElementById('accCode').value.trim();
+      const name = document.getElementById('accName').value.trim();
+      const type = document.getElementById('accType').value;
+      if (!code || !name) return toast('Code and Name are required.');
+      if (state.accounts.some(a => a.code === code)) return toast('Account code already exists.');
+      state.accounts.push({ code, name, type });
+      logAudit(`Added account ${code} (${name}) — ${type}.`);
+      closeModal('accModal');
+      toast(`Added ${code}`);
+      render();
+    }
+
+    function openNewInv() {
+      document.getElementById('invDate').value = new Date().toISOString().slice(0, 10);
+      document.getElementById('invParty').value = '';
+      document.getElementById('invDesc').value = '';
+      document.getElementById('invAmount').value = '100000';
+      document.getElementById('invCurrency').value = 'USD';
+      document.getElementById('invType').value = 'Invoice';
+      document.getElementById('invUseAlmanara').checked = true;
+      document.getElementById('invCollUSD').value = '70';
+      document.getElementById('invCollLYD').value = '30';
+      document.getElementById('invCutUSD').value = '30';
+      document.getElementById('invCutLYD').value = '30';
+      document.getElementById('invFxRate').value = '6.7';
+      toggleAlmanaraSplit();
+      openModal('invModal');
+    }
+
+    function toggleAlmanaraSplit() {
+      const isInv = document.getElementById('invType').value === 'Invoice';
+      const box = document.getElementById('almanaraSplitBox');
+      box.style.display = isInv ? 'block' : 'none';
+      const use = document.getElementById('invUseAlmanara').checked;
+      document.getElementById('almanaraFields').style.display = (isInv && use) ? 'block' : 'none';
+      if (isInv && use) updateAlmanaraPreview();
+      toggleJVSplit();
+    }
+
+    function toggleJVSplit() {
+      const isBill = document.getElementById('invType').value === 'Bill';
+      const box = document.getElementById('jvSplitBox');
+      if (!box) return;
+      box.style.display = isBill ? 'block' : 'none';
+      const use = document.getElementById('invUseJV').checked;
+      document.getElementById('jvFields').style.display = (isBill && use) ? 'block' : 'none';
+      if (isBill && use) updateJVPreview();
+    }
+
+    function calcJVSplit() {
+      const amount = parseFloat(document.getElementById('invAmount').value) || 0;
+      const currency = document.getElementById('invCurrency').value;
+      const sharePct = parseFloat(document.getElementById('invJVShare').value) || 33.33;
+      const fxRate = parseFloat(document.getElementById('invJVFxRate').value) || 6.7;
+      const accCode = document.getElementById('invJVAccount').value;
+      const ourShare = amount * (sharePct / 100);
+      const ourShareUSD = currency === 'LYD' ? ourShare / fxRate : ourShare;
+      return { amount, currency, sharePct, fxRate, accCode, ourShare, ourShareUSD };
+    }
+
+    function updateJVPreview() {
+      const el = document.getElementById('jvPreview');
+      if (!el) return;
+      const s = calcJVSplit();
+      const f = n => n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const accName = (state.accounts.find(a => a.code === s.accCode) || { name: 'Expense' }).name;
+      const fxNote = s.currency === 'LYD' ? ` <span class="muted">fx ${s.fxRate} → ${f(s.ourShareUSD)} USD</span>` : '';
+      el.innerHTML = `
+        <div style="font-weight:700;margin-bottom:4px;">Journal Entry Preview (${s.sharePct}% of ${f(s.amount)} ${s.currency})</div>
+        <div>Dr. ${accName} (${s.accCode}) &nbsp; <strong>${f(s.ourShare)} ${s.currency}</strong>${fxNote}</div>
+        <div style="border-top:1px dashed var(--border);margin-top:4px;padding-top:4px;">
+          Cr. Prepaid Joint Venture Cash (1050) &nbsp; <strong class="text-danger">${f(s.ourShare)} ${s.currency}</strong>${fxNote}
+        </div>
+      `;
+    }
+
+    function syncCollPct(changed) {
+      const usdEl = document.getElementById('invCollUSD');
+      const lydEl = document.getElementById('invCollLYD');
+      if (changed === 'USD') {
+        const u = Math.max(0, Math.min(100, parseFloat(usdEl.value) || 0));
+        lydEl.value = (100 - u).toFixed(2).replace(/\.00$/, '');
+      } else {
+        const l = Math.max(0, Math.min(100, parseFloat(lydEl.value) || 0));
+        usdEl.value = (100 - l).toFixed(2).replace(/\.00$/, '');
+      }
+      updateAlmanaraPreview();
+    }
+
+    function calcAlmanaraSplit() {
+      const amount = parseFloat(document.getElementById('invAmount').value) || 0;
+      const collUSD = parseFloat(document.getElementById('invCollUSD').value) || 0;
+      const collLYD = parseFloat(document.getElementById('invCollLYD').value) || 0;
+      const cutUSD = parseFloat(document.getElementById('invCutUSD').value) || 0;
+      const cutLYD = parseFloat(document.getElementById('invCutLYD').value) || 0;
+      const fxRate = parseFloat(document.getElementById('invFxRate').value) || 6.7;
+
+      const ourUsd = amount * (collUSD / 100) * (cutUSD / 100);
+      const ourLydInUsd = amount * (collLYD / 100) * (cutLYD / 100);
+      const ourLyd = ourLydInUsd * fxRate;
+      const totalSalesUsd = ourUsd + ourLydInUsd;
+      return { amount, collUSD, collLYD, cutUSD, cutLYD, fxRate, ourUsd, ourLydInUsd, ourLyd, totalSalesUsd };
+    }
+
+    function updateAlmanaraPreview() {
+      updateJVPreview();
+      const el = document.getElementById('almanaraPreview');
+      if (!el) return;
+      const s = calcAlmanaraSplit();
+      const f = n => n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const pctOk = Math.abs((s.collUSD + s.collLYD) - 100) < 0.01;
+      el.innerHTML = `
+        <div style="font-weight:700;margin-bottom:4px;color:${pctOk ? 'var(--text)' : 'var(--danger)'};">
+          Journal Entry Preview ${pctOk ? '' : '(Collection % must total 100%)'}
+        </div>
+        <div>Dr. Accounts Receivable &nbsp; <strong>${f(s.ourUsd)} USD</strong></div>
+        <div>Dr. Accounts Receivable &nbsp; <strong>${f(s.ourLyd)} LYD</strong> <span class="muted">fx ${s.fxRate} → ${f(s.ourLydInUsd)} USD</span></div>
+        <div style="border-top:1px dashed var(--border);margin-top:4px;padding-top:4px;">
+          Cr. Product Sales &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; <strong class="text-success">${f(s.totalSalesUsd)} USD</strong>
+        </div>
+      `;
+    }
+
+    function saveInvoice() {
+      const type = document.getElementById('invType').value;
+      const date = document.getElementById('invDate').value;
+      const party = document.getElementById('invParty').value.trim();
+      const description = document.getElementById('invDesc').value.trim();
+      const amount = parseFloat(document.getElementById('invAmount').value) || 0;
+      const currency = document.getElementById('invCurrency').value;
+      if (!party || !description || amount <= 0) return toast('Fill all fields with a valid amount.');
+      const prefix = type === 'Invoice' ? 'INV-' : 'BILL-';
+      const id = prefix + (2001 + state.invoices.length);
+
+      const useAlmanara = type === 'Invoice' && document.getElementById('invUseAlmanara').checked;
+      if (useAlmanara) {
+        const s = calcAlmanaraSplit();
+        if (Math.abs((s.collUSD + s.collLYD) - 100) > 0.01) return toast('Collection % in USD + LYD must equal 100%.');
+        const jeId = 'JE-' + (1001 + state.journalEntries.length);
+        const f = n => n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        const desc = `${id} (${party}) — Almanara split: Dr AR ${f(s.ourUsd)} USD; Dr AR ${f(s.ourLyd)} LYD (fx ${s.fxRate} = ${f(s.ourLydInUsd)} USD); Cr Product Sales ${f(s.totalSalesUsd)} USD`;
+        state.invoices.unshift({ id, type, date, party, description, amount: s.totalSalesUsd, grossAmount: amount, currency: 'USD', status: 'Unpaid', almanara: s });
+        state.journalEntries.unshift({
+          id: jeId,
+          date,
+          description: desc,
+          currency: 'USD',
+          rate: s.fxRate,
+          status: 'Posted',
+          lines: [
+            { account: '1100', debit: s.ourUsd, credit: 0, note: `${f(s.ourUsd)} USD` },
+            { account: '1100', debit: s.ourLydInUsd, credit: 0, note: `${f(s.ourLyd)} LYD @ fx ${s.fxRate} (${f(s.ourLydInUsd)} USD)` },
+            { account: '4100', debit: 0, credit: s.totalSalesUsd, note: `${f(s.totalSalesUsd)} USD` }
+          ]
+        });
+        logAudit(`Created Invoice ${id} (Total ${f(amount)} ${currency}) with Almanara Co. split and posted ${jeId}.`);
+        closeModal('invModal');
+        toast(`Created ${id} → Posted ${jeId}`);
+        render();
+        return;
+      }
+
+      const useJV = type === 'Bill' && document.getElementById('invUseJV').checked;
+      if (useJV) {
+        const s = calcJVSplit();
+        const jeId = 'JE-' + (1001 + state.journalEntries.length);
+        const f = n => n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        const accName = (state.accounts.find(a => a.code === s.accCode) || { name: 'Expense' }).name;
+        const fxPart = s.currency === 'LYD' ? ` (fx ${s.fxRate} = ${f(s.ourShareUSD)} USD)` : '';
+        const desc = `${id} (${party}) — 3-Way JV (${s.sharePct}% of ${f(s.amount)} ${s.currency}): Dr ${accName} ${f(s.ourShare)} ${s.currency}${fxPart}; Cr Prepaid JV Cash ${f(s.ourShare)} ${s.currency}`;
+        state.invoices.unshift({ id, type, date, party, description, amount: s.ourShare, grossAmount: amount, currency: s.currency, status: 'Paid', jvSplit: s });
+        state.journalEntries.unshift({
+          id: jeId,
+          date,
+          description: desc,
+          currency: s.currency,
+          rate: s.currency === 'LYD' ? 1.0 : s.fxRate,
+          status: 'Posted',
+          lines: [
+            { account: s.accCode, debit: s.ourShare, credit: 0, note: `${f(s.ourShare)} ${s.currency}${fxPart}` },
+            { account: '1050', debit: 0, credit: s.ourShare, note: `Deducted from Prepaid JV Cash` }
+          ]
+        });
+        logAudit(`Recorded Bill ${id} (Full ${f(amount)} ${s.currency}, our ${s.sharePct}% = ${f(s.ourShare)} ${s.currency}) and posted ${jeId}.`);
+        closeModal('invModal');
+        toast(`Recorded ${id} → Deducted from JV Cash (${jeId})`);
+        render();
+        return;
+      }
+
+      state.invoices.unshift({ id, type, date, party, description, amount, currency, status: 'Unpaid' });
+      logAudit(`Created ${type} ${id} for ${party} (${currency} ${amount.toFixed(2)}).`);
+      closeModal('invModal');
+      toast(`Created ${id}`);
+      render();
+    }
+
+    function markPaid(id) {
+      const inv = state.invoices.find(i => i.id === id);
+      if (!inv || inv.status === 'Paid') return;
+      inv.status = 'Paid';
+      const jeId = 'JE-' + (1001 + state.journalEntries.length);
+      const lines = inv.type === 'Invoice'
+        ? [{ account: '1000', debit: inv.amount, credit: 0 }, { account: '4000', debit: 0, credit: inv.amount }]
+        : [{ account: '5200', debit: inv.amount, credit: 0 }, { account: '1000', debit: 0, credit: inv.amount }];
+      state.journalEntries.unshift({
+        id: jeId,
+        date: new Date().toISOString().slice(0, 10),
+        description: `Payment for ${inv.id} (${inv.party})`,
+        currency: inv.currency,
+        rate: state.rates[inv.currency] || 1,
+        status: 'Posted',
+        lines
+      });
+      logAudit(`Marked ${inv.id} as Paid and auto-posted ${jeId}.`);
+      toast(`Paid ${inv.id} → ${jeId}`);
+      render();
+    }
+
+    function saveRates() {
+      const usd = parseFloat(document.getElementById('rateUSD').value);
+      const eur = parseFloat(document.getElementById('rateEUR').value);
+      if (!(usd > 0 && eur > 0)) return toast('Enter valid positive rates.');
+      state.rates.USD = usd;
+      state.rates.EUR = eur;
+      logAudit(`Updated FX rates: USD=${usd}, EUR=${eur}.`);
+      toast('Exchange rates updated');
+      render();
+    }
+
+    function resetDemo() {
+      localStorage.removeItem(STORAGE_KEY);
+      state = defaultState();
+      toast('Demo data reset');
+      render();
+    }
+
+    function exportCSV() {
+      const bal = computeBalances();
+      const rows = [['Code', 'Name', 'Type', 'Debit (LYD)', 'Credit (LYD)', 'Balance (LYD)']];
+      Object.values(bal).sort((a,b) => a.code.localeCompare(b.code)).forEach(a => {
+        rows.push([a.code, `"${a.name}"`, a.type, a.debit.toFixed(2), a.credit.toFixed(2), a.balance.toFixed(2)]);
+      });
+      const blob = new Blob([rows.map(r => r.join(',')).join('\n')], { type: 'text/csv' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `ledgerflow_report_${new Date().toISOString().slice(0,10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      logAudit('Exported financial report CSV.');
+      toast('CSV exported');
+    }
+
+    // Event bindings
+    document.getElementById('nav').addEventListener('click', e => {
+      const btn = e.target.closest('.nav-btn');
+      if (btn) navigate(btn.dataset.view);
+    });
+    document.getElementById('roleSelect').addEventListener('change', e => {
+      const prev = state.role;
+      state.role = e.target.value;
+      logAudit(`Switched active role from ${prev} to ${state.role}.`);
+      toast(`Role: ${state.role}`);
+      render();
+    });
+    document.getElementById('displayCurrency').addEventListener('change', e => {
+      state.displayCurrency = e.target.value;
+      saveState();
+      render();
+    });
+
+    render();
+  </script>
+</body>
+</html>
