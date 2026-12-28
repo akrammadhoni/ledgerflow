@@ -1747,6 +1747,36 @@
             fs: a.fs
           }));
         }
+        // Replace demo journal entries with all real Journal Entries from JE_2026.xlsx
+        if (je2026Data.jeLines && je2026Data.jeLines.length) {
+          const grouped = {};
+          je2026Data.jeLines.forEach(l => {
+            const key = l.je || '0';
+            if (!grouped[key]) {
+              grouped[key] = {
+                id: 'JE-' + key,
+                date: l.date || '2026-01-01',
+                description: l.desc || ('Journal Entry #' + key),
+                currency: 'USD',
+                rate: 1,
+                status: 'Posted',
+                lines: []
+              };
+            }
+            const fxNote = l.curr && l.curr !== 'USD'
+              ? `${l.curr} ${Math.abs(l.amtCurr).toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2})} @ fx ${l.fx}`
+              : '';
+            const note = [l.desc, fxNote].filter(Boolean).join(' · ');
+            grouped[key].lines.push({
+              account: l.account,
+              debit: Math.abs(Number(l.dr) || 0),
+              credit: Math.abs(Number(l.cr) || 0),
+              note
+            });
+          });
+          state.journalEntries = Object.values(grouped).sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
+          saveState();
+        }
         render();
       } catch (e) {
         console.warn('je_2026_data.json not loaded:', e);
