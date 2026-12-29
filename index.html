@@ -2151,6 +2151,113 @@
       render();
     }
 
+    let editingJEKey = null;
+
+    function editDraftJE(jeKey) {
+      if (!canEdit()) return toast('Read-only role cannot edit entries.');
+      const matching = (je2026Data && je2026Data.jeLines)
+        ? je2026Data.jeLines.filter(l => String(l.je) === String(jeKey))
+        : [];
+      if (!matching.length) return toast('Entry not found.');
+      editingJEKey = String(jeKey);
+      const first = matching[0];
+      const titleEl = document.querySelector('#jeModal .modal-header h3');
+      if (titleEl) titleEl.textContent = `Edit JE-${jeKey} (Draft)`;
+      document.getElementById('jeDate').value = first.date || new Date().toISOString().slice(0, 10);
+      document.getElementById('jeCurrency').value = first.curr || 'USD';
+      document.getElementById('jeDesc').value = first.desc || '';
+      const wrap = document.getElementById('jeLines');
+      wrap.innerHTML = '';
+      matching.forEach(l => {
+        addJELine();
+        const row = wrap.lastElementChild;
+        row.querySelector('.je-acc').value = l.account;
+        row.querySelector('.je-debit').value = l.dr > 0 ? l.dr : '';
+        row.querySelector('.je-credit').value = Math.abs(l.cr) > 0 ? Math.abs(l.cr) : '';
+      });
+      updateJEBalance();
+      openModal('jeModal');
+    }
+
+    const _origSaveJEForEdit = saveJournalEntry;
+    saveJournalEntry = function() {
+      if (!editingJEKey) {
+        const titleEl = document.querySelector('#jeModal .modal-header h3');
+        if (titleEl) titleEl.textContent = 'New Journal Entry';
+        return _origSaveJEForEdit();
+      }
+      const date = document.getElementById('jeDate').value;
+      const currency = document.getElementById('jeCurrency').value;
+      const description = document.getElementById('jeDesc').value.trim();
+      const lines = [];
+      let d = 0, c = 0;
+      document.querySelectorAll('.je-line-row').forEach(r => {
+        const account = r.querySelector('.je-acc').value;
+        const debit = parseFloat(r.querySelector('.je-debit').value) || 0;
+        const credit = parseFloat(r.querySelector('.je-credit').value) || 0;
+        if (debit > 0 || credit > 0) {
+          const accObj = state.accounts.find(a => a.code === account) || { name: account };
+          lines.push({ account, name: accObj.name, debit, credit });
+          d += debit; c += credit;
+        }
+      });
+      if (!description) return toast('Please enter a description.');
+      if (lines.length < 2 || Math.abs(d - c) > 0.01 || d === 0) return toast('Entry must balance (Debits = Credits > 0).');
+
+      const key = editingJEKey;
+      const targetId = 'JE-' + key;
+      editingJEKey = null;
+      const titleEl = document.querySelector('#jeModal .modal-header h3');
+      if (titleEl) titleEl.textContent = 'New Journal Entry';
+
+      if (je2026Data && je2026Data.jeLines) {
+        const kept = je2026Data.jeLines.filter(l => String(l.je) !== key);
+        const rate = currency === 'LYD' ? (state.rates.USD || 6.7) : 1;
+        lines.forEach(l => {
+          const usdDr = currency === 'LYD' ? l.debit / rate : l.debit;
+          const usdCr = currency === 'LYD' ? l.credit / rate : l.credit;
+          kept.push({
+            je: key,
+            date,
+            account: l.account,
+            sub: '',
+            accountType: l.account.startsWith('4') ? 'Revenue' : l.account.startsWith('6') ? 'Selling & Operating Expenses' : 'Current Assets',
+            fs: (l.account.startsWith('4') || l.account.startsWith('6') || l.account.startsWith('5')) ? 'P&L' : 'Balance Sheet',
+            name: l.name,
+            curr: currency,
+            fx: rate,
+            amtCurr: l.debit > 0 ? l.debit : -l.credit,
+            amtUSD: usdDr - usdCr,
+            dr: usdDr,
+            cr: -usdCr,
+            desc: description,
+            status: 'Draft'
+          });
+        });
+        je2026Data.jeLines = kept;
+      }
+
+      const jeObj = {
+        id: targetId,
+        date,
+        description,
+        currency,
+        rate: state.rates[currency] || 1,
+        status: 'Draft',
+        lines: lines.map(l => ({ account: l.account, debit: l.debit, credit: l.credit }))
+      };
+      const idx = state.journalEntries.findIndex(j => j.id === targetId || j.id === key);
+      if (idx >= 0) state.journalEntries[idx] = jeObj;
+      else state.journalEntries.unshift(jeObj);
+
+      if (typeof pushJE === 'function') pushJE(jeObj);
+      logAudit(`Edited Draft ${targetId}: ${description}`);
+      saveState();
+      closeModal('jeModal');
+      toast(`Updated Draft ${targetId}`);
+      render();
+    };
+
     const _origRenderJournal = renderJournal;
     renderJournal = function(el) {
       if (!je2026Data) return _origRenderJournal(el);
@@ -2209,7 +2316,8 @@
                     <td><span class="badge ${isDraft ? 'badge-amber' : 'badge-green'}">${st}</span></td>
                     <td style="white-space:nowrap;">
                       ${!canEdit() ? '<span class="muted">—</span>' : isDraft
-                        ? `<button class="btn btn-success btn-sm" onclick="setJEStatus('${l.je}','Posted')">Post</button>
+                        ? `<button class="btn btn-sm" onclick="editDraftJE('${l.je}')">Edit</button>
+                           <button class="btn btn-success btn-sm" onclick="setJEStatus('${l.je}','Posted')">Post</button>
                            <button class="btn btn-danger btn-sm" onclick="deleteJE('${l.je}')">Delete</button>`
                         : `<button class="btn btn-sm" onclick="setJEStatus('${l.je}','Draft')">Reset to Draft</button>`
                       }
