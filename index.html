@@ -1912,13 +1912,51 @@
       `;
     };
 
+    function setJEStatus(jeKey, newStatus) {
+      if (!canEdit()) return toast('Read-only role cannot modify entries.');
+      const targetId = 'JE-' + jeKey;
+      if (je2026Data && je2026Data.jeLines) {
+        je2026Data.jeLines.forEach(l => {
+          if (String(l.je) === String(jeKey)) l.status = newStatus;
+        });
+      }
+      const entry = state.journalEntries.find(j => j.id === targetId || j.id === String(jeKey));
+      if (entry) entry.status = newStatus;
+      if (typeof supa !== 'undefined' && supa && supaUser) {
+        supa.from('journal_entries').update({ status: newStatus }).eq('id', targetId).then(() => {});
+      }
+      logAudit(`Set ${targetId} status to ${newStatus}.`);
+      saveState();
+      toast(`${targetId} → ${newStatus}`);
+      render();
+    }
+
+    function deleteJE(jeKey) {
+      if (!canEdit()) return toast('Read-only role cannot delete entries.');
+      const targetId = 'JE-' + jeKey;
+      if (!confirm(`Delete ${targetId} permanently?`)) return;
+      if (je2026Data && je2026Data.jeLines) {
+        je2026Data.jeLines = je2026Data.jeLines.filter(l => String(l.je) !== String(jeKey));
+      }
+      state.journalEntries = state.journalEntries.filter(j => j.id !== targetId && j.id !== String(jeKey));
+      if (typeof supa !== 'undefined' && supa && supaUser) {
+        supa.from('journal_lines').delete().eq('journal_entry_id', targetId).then(() => {
+          supa.from('journal_entries').delete().eq('id', targetId).then(() => {});
+        });
+      }
+      logAudit(`Deleted ${targetId}.`);
+      saveState();
+      toast(`Deleted ${targetId}`);
+      render();
+    }
+
     const _origRenderJournal = renderJournal;
     renderJournal = function(el) {
       if (!je2026Data) return _origRenderJournal(el);
       const q = jeSearch.trim().toLowerCase();
       const lines = je2026Data.jeLines.filter(l => {
         if (!q) return true;
-        return (`je-${l.je} ${l.account} ${l.name} ${l.desc} ${l.sub} ${l.curr} ${l.date}`).toLowerCase().includes(q);
+        return (`je-${l.je} ${l.account} ${l.name} ${l.desc} ${l.sub} ${l.curr} ${l.date} ${l.status || 'posted'}`).toLowerCase().includes(q);
       });
       const totDr = lines.reduce((s, l) => s + l.dr, 0);
       const totCr = lines.reduce((s, l) => s + l.cr, 0);
@@ -1947,27 +1985,41 @@
                   <th class="num">Dr. (USD)</th>
                   <th class="num">Cr. (USD)</th>
                   <th>Description</th>
+                  <th>Status</th>
+                  <th>Action</th>
                 </tr>
               </thead>
               <tbody>
-                ${lines.map(l => `<tr>
-                  <td><strong>JE-${l.je}</strong></td>
-                  <td style="white-space:nowrap;">${l.date}</td>
-                  <td>${l.account}</td>
-                  <td class="muted">${l.sub || '—'}</td>
-                  <td>${l.name}</td>
-                  <td><span class="badge ${l.curr === 'USD' ? 'badge-blue' : 'badge-amber'}">${l.curr}</span></td>
-                  <td class="num">${l.fx ? l.fx.toFixed(2) : '1.00'}</td>
-                  <td class="num">${l.amtCurr.toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2})}</td>
-                  <td class="num">${l.dr ? fmtUSD(l.dr) : '—'}</td>
-                  <td class="num">${l.cr ? fmtUSD(Math.abs(l.cr)) : '—'}</td>
-                  <td style="max-width:220px;">${l.desc || '—'}</td>
-                </tr>`).join('')}
+                ${lines.map(l => {
+                  const st = l.status || 'Posted';
+                  const isDraft = st === 'Draft';
+                  return `<tr style="${isDraft ? 'background:#fffbeb;' : ''}">
+                    <td><strong>JE-${l.je}</strong></td>
+                    <td style="white-space:nowrap;">${l.date}</td>
+                    <td>${l.account}</td>
+                    <td class="muted">${l.sub || '—'}</td>
+                    <td>${l.name}</td>
+                    <td><span class="badge ${l.curr === 'USD' ? 'badge-blue' : 'badge-amber'}">${l.curr}</span></td>
+                    <td class="num">${l.fx ? l.fx.toFixed(2) : '1.00'}</td>
+                    <td class="num">${l.amtCurr.toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2})}</td>
+                    <td class="num">${l.dr ? fmtUSD(l.dr) : '—'}</td>
+                    <td class="num">${l.cr ? fmtUSD(Math.abs(l.cr)) : '—'}</td>
+                    <td style="max-width:220px;">${l.desc || '—'}</td>
+                    <td><span class="badge ${isDraft ? 'badge-amber' : 'badge-green'}">${st}</span></td>
+                    <td style="white-space:nowrap;">
+                      ${!canEdit() ? '<span class="muted">—</span>' : isDraft
+                        ? `<button class="btn btn-success btn-sm" onclick="setJEStatus('${l.je}','Posted')">Post</button>
+                           <button class="btn btn-danger btn-sm" onclick="deleteJE('${l.je}')">Delete</button>`
+                        : `<button class="btn btn-sm" onclick="setJEStatus('${l.je}','Draft')">Reset to Draft</button>`
+                      }
+                    </td>
+                  </tr>`;
+                }).join('')}
                 <tr style="background:var(--surface-2);font-weight:800;">
                   <td colspan="8">Totals (Filtered)</td>
                   <td class="num">${fmtUSD(totDr)}</td>
                   <td class="num">${fmtUSD(Math.abs(totCr))}</td>
-                  <td></td>
+                  <td colspan="3"></td>
                 </tr>
               </tbody>
             </table>
