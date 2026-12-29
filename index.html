@@ -922,29 +922,62 @@
       `;
     }
 
+    function getInvPaid(inv) {
+      if (typeof inv.paidAmount === 'number') return inv.paidAmount;
+      return inv.status === 'Paid' ? inv.amount : 0;
+    }
+
     function renderInvoices(el) {
       el.innerHTML = `
         <div class="card">
           <div class="card-header">
             <h2>Invoices & Bills (${state.invoices.length})</h2>
-            <button class="btn btn-primary btn-sm" ${!canEdit() ? 'disabled' : ''} onclick="openNewInv()">+ New Invoice / Bill</button>
+            <button class="btn btn-primary btn-sm" ${!canEdit() ? 'disabled' : ''} onclick="editingInvId=null;openNewInv()">+ New Invoice / Bill</button>
           </div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>ID</th><th>Type</th><th>Date</th><th>Party</th><th>Description</th><th class="num">Amount</th><th>Status</th><th>Action</th></tr></thead>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Type</th>
+                  <th>Date</th>
+                  <th>Party</th>
+                  <th>Description</th>
+                  <th class="num">Amount</th>
+                  <th class="num">Paid</th>
+                  <th class="num">Remaining</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
               <tbody>
                 ${state.invoices.map(inv => {
-                  const baseAmt = inv.amount * (state.rates[inv.currency] || 1);
-                  return `<tr>
+                  const paid = getInvPaid(inv);
+                  const remaining = Math.max(0, (Number(inv.amount) || 0) - paid);
+                  const isDraft = inv.status === 'Draft';
+                  const badgeCls = inv.status === 'Paid' ? 'badge-green'
+                    : inv.status === 'Partial' ? 'badge-blue'
+                    : isDraft ? 'badge-gray'
+                    : 'badge-amber';
+                  const f = n => n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                  return `<tr style="${isDraft ? 'background:#fffbeb;' : ''}">
                     <td><strong>${inv.id}</strong></td>
                     <td><span class="badge ${inv.type === 'Invoice' ? 'badge-blue' : 'badge-amber'}">${inv.type}</span></td>
-                    <td>${inv.date}</td>
+                    <td style="white-space:nowrap;">${inv.date}</td>
                     <td>${inv.party}</td>
                     <td>${inv.description}</td>
-                    <td class="num">${inv.currency} ${inv.amount.toLocaleString(undefined, {minimumFractionDigits:2})} <div class="muted" style="font-size:11px;">${fmt(baseAmt)}</div></td>
-                    <td><span class="badge ${inv.status === 'Paid' ? 'badge-green' : 'badge-amber'}">${inv.status}</span></td>
-                    <td>
-                      ${inv.status === 'Unpaid' && canEdit() ? `<button class="btn btn-success btn-sm" onclick="markPaid('${inv.id}')">Mark Paid</button>` : '<span class="muted">—</span>'}
+                    <td class="num">${inv.currency} ${f(inv.amount)}</td>
+                    <td class="num text-success">${inv.currency} ${f(paid)}</td>
+                    <td class="num ${remaining > 0 ? 'text-danger' : 'muted'}"><strong>${inv.currency} ${f(remaining)}</strong></td>
+                    <td><span class="badge ${badgeCls}">${inv.status}</span></td>
+                    <td style="white-space:nowrap;">
+                      ${!canEdit() ? '<span class="muted">—</span>' : isDraft
+                        ? `<button class="btn btn-sm" onclick="editInvoice('${inv.id}')">Edit</button>
+                           <button class="btn btn-success btn-sm" onclick="postDraftInv('${inv.id}')">Post</button>
+                           <button class="btn btn-danger btn-sm" onclick="deleteInvoice('${inv.id}')">Delete</button>`
+                        : `${remaining > 0 ? `<button class="btn btn-success btn-sm" onclick="openPayModal('${inv.id}')">Payment</button>` : ''}
+                           <button class="btn btn-sm" onclick="resetInvToDraft('${inv.id}')">Reset to Draft</button>`
+                      }
                     </td>
                   </tr>`;
                 }).join('')}
@@ -953,6 +986,174 @@
           </div>
         </div>
       `;
+    }
+
+    let payingInvId = null;
+    let editingInvId = null;
+
+    function openPayModal(id) {
+      const inv = state.invoices.find(i => i.id === id);
+      if (!inv) return;
+      const paid = getInvPaid(inv);
+      const remaining = Math.max(0, inv.amount - paid);
+      payingInvId = id;
+      let modal = document.getElementById('payModal');
+      if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'payModal';
+        modal.className = 'modal-backdrop';
+        modal.innerHTML = `
+          <div class="modal" style="max-width:420px;">
+            <div class="modal-header">
+              <h3 id="payModalTitle">Record Payment</h3>
+              <button class="btn btn-sm" onclick="closeModal('payModal')">Close</button>
+            </div>
+            <div class="modal-body">
+              <div id="payModalInfo" class="alert alert-info" style="display:block;"></div>
+              <div class="form-group" style="margin-bottom:10px;">
+                <label>Payment Date</label>
+                <input type="date" id="payDate" />
+              </div>
+              <div class="form-group" style="margin-bottom:10px;">
+                <label>Payment Amount</label>
+                <input type="number" step="0.01" min="0.01" id="payAmount" oninput="updatePayPreview()" />
+              </div>
+              <div style="display:flex;gap:6px;margin-bottom:10px;">
+                <button class="btn btn-sm" type="button" onclick="setPayFull()">Full Payment</button>
+                <button class="btn btn-sm" type="button" onclick="setPayHalf()">50% Partial</button>
+              </div>
+              <div id="payPreview" class="muted" style="font-size:12.5px;font-weight:600;"></div>
+            </div>
+            <div class="modal-footer">
+              <button class="btn" onclick="closeModal('payModal')">Cancel</button>
+              <button class="btn btn-primary" onclick="submitPayment()">Confirm Payment</button>
+            </div>
+          </div>`;
+        document.body.appendChild(modal);
+      }
+      document.getElementById('payModalTitle').textContent = `Payment — ${inv.id}`;
+      document.getElementById('payModalInfo').innerHTML = `
+        <strong>${inv.party}</strong><br>
+        Total: ${inv.currency} ${inv.amount.toFixed(2)} · Paid: ${inv.currency} ${paid.toFixed(2)}<br>
+        Remaining: <strong>${inv.currency} ${remaining.toFixed(2)}</strong>`;
+      document.getElementById('payDate').value = new Date().toISOString().slice(0, 10);
+      document.getElementById('payAmount').value = remaining.toFixed(2);
+      updatePayPreview();
+      openModal('payModal');
+    }
+
+    function setPayFull() {
+      const inv = state.invoices.find(i => i.id === payingInvId);
+      if (!inv) return;
+      document.getElementById('payAmount').value = Math.max(0, inv.amount - getInvPaid(inv)).toFixed(2);
+      updatePayPreview();
+    }
+    function setPayHalf() {
+      const inv = state.invoices.find(i => i.id === payingInvId);
+      if (!inv) return;
+      document.getElementById('payAmount').value = (Math.max(0, inv.amount - getInvPaid(inv)) / 2).toFixed(2);
+      updatePayPreview();
+    }
+    function updatePayPreview() {
+      const inv = state.invoices.find(i => i.id === payingInvId);
+      const el = document.getElementById('payPreview');
+      if (!inv || !el) return;
+      const amt = parseFloat(document.getElementById('payAmount').value) || 0;
+      const newRem = Math.max(0, inv.amount - getInvPaid(inv) - amt);
+      el.textContent = newRem <= 0.009
+        ? `After payment: Remaining ${inv.currency} 0.00 (Status: Paid)`
+        : `After payment: Remaining ${inv.currency} ${newRem.toFixed(2)} (Status: Partial)`;
+    }
+
+    function submitPayment() {
+      const inv = state.invoices.find(i => i.id === payingInvId);
+      if (!inv) return;
+      const amt = parseFloat(document.getElementById('payAmount').value) || 0;
+      const payDate = document.getElementById('payDate').value || new Date().toISOString().slice(0, 10);
+      const prevPaid = getInvPaid(inv);
+      const rem = Math.max(0, inv.amount - prevPaid);
+      if (amt <= 0 || amt > rem + 0.01) return toast(`Enter an amount between 0.01 and ${rem.toFixed(2)}.`);
+
+      const newPaid = Math.min(inv.amount, prevPaid + amt);
+      const newRem = Math.max(0, inv.amount - newPaid);
+      inv.paidAmount = newPaid;
+      inv.status = newRem <= 0.009 ? 'Paid' : 'Partial';
+
+      const jeId = 'JE-PAY-' + Date.now().toString().slice(-5);
+      const lines = inv.type === 'Invoice'
+        ? [{ account: '101010', debit: amt, credit: 0, note: `Payment for ${inv.id}` }, { account: '101060', debit: 0, credit: amt, note: `AR settled (${inv.party})` }]
+        : [{ account: '211000', debit: amt, credit: 0, note: `Bill payment ${inv.id}` }, { account: '101085', debit: 0, credit: amt, note: `Paid from Prepaid JV Cash` }];
+      const je = {
+        id: jeId,
+        date: payDate,
+        description: `${inv.status === 'Paid' ? 'Full' : 'Partial'} payment for ${inv.id} (${inv.party}) — Remaining: ${inv.currency} ${newRem.toFixed(2)}`,
+        currency: inv.currency,
+        rate: state.rates[inv.currency] || 1,
+        status: 'Posted',
+        lines
+      };
+      state.journalEntries.unshift(je);
+      if (typeof pushJE === 'function') pushJE(je);
+      if (typeof pushInvoice === 'function') pushInvoice(inv, jeId);
+      logAudit(`Recorded ${inv.currency} ${amt.toFixed(2)} payment on ${inv.id} (Remaining: ${inv.currency} ${newRem.toFixed(2)}).`);
+      saveState();
+      closeModal('payModal');
+      toast(`${inv.id}: ${inv.status} (Remaining ${inv.currency} ${newRem.toFixed(2)})`);
+      render();
+    }
+
+    function resetInvToDraft(id) {
+      if (!canEdit()) return toast('Read-only role cannot modify.');
+      const inv = state.invoices.find(i => i.id === id);
+      if (!inv) return;
+      inv.status = 'Draft';
+      if (typeof pushInvoice === 'function') pushInvoice(inv, null);
+      logAudit(`Reset ${inv.id} to Draft.`);
+      saveState();
+      toast(`${inv.id} → Draft`);
+      render();
+    }
+
+    function postDraftInv(id) {
+      if (!canEdit()) return toast('Read-only role cannot modify.');
+      const inv = state.invoices.find(i => i.id === id);
+      if (!inv) return;
+      const paid = getInvPaid(inv);
+      const rem = Math.max(0, inv.amount - paid);
+      inv.status = rem <= 0.009 ? 'Paid' : (paid > 0 ? 'Partial' : 'Unpaid');
+      if (typeof pushInvoice === 'function') pushInvoice(inv, null);
+      logAudit(`Posted ${inv.id} (${inv.status}).`);
+      saveState();
+      toast(`${inv.id} → ${inv.status}`);
+      render();
+    }
+
+    function editInvoice(id) {
+      const inv = state.invoices.find(i => i.id === id);
+      if (!inv) return;
+      editingInvId = id;
+      document.getElementById('invModalTitle').textContent = `Edit ${inv.id}`;
+      document.getElementById('invType').value = inv.type;
+      document.getElementById('invDate').value = inv.date;
+      document.getElementById('invParty').value = inv.party;
+      document.getElementById('invDesc').value = inv.description;
+      document.getElementById('invAmount').value = inv.grossAmount || inv.amount;
+      document.getElementById('invCurrency').value = inv.currency;
+      toggleAlmanaraSplit();
+      openModal('invModal');
+    }
+
+    function deleteInvoice(id) {
+      if (!canEdit()) return toast('Read-only role cannot delete.');
+      if (!confirm(`Delete ${id} permanently?`)) return;
+      state.invoices = state.invoices.filter(i => i.id !== id);
+      if (typeof supa !== 'undefined' && supa && supaUser) {
+        supa.from('invoices').delete().eq('id', id).then(() => {});
+      }
+      logAudit(`Deleted ${id}.`);
+      saveState();
+      toast(`Deleted ${id}`);
+      render();
     }
 
     function renderReports(el) {
