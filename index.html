@@ -1927,11 +1927,33 @@
       return '$ ' + val.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     }
 
+    const JE_LINES_STORAGE_KEY = 'ledgerflow_je2026_lines_v1';
+
+    function persistJELines() {
+      if (je2026Data && je2026Data.jeLines) {
+        try {
+          localStorage.setItem(JE_LINES_STORAGE_KEY, JSON.stringify(je2026Data.jeLines));
+        } catch (e) {
+          console.warn('Could not persist JE lines:', e);
+        }
+      }
+    }
+
     async function loadJE2026() {
       try {
         const res = await fetch('./je_2026_data.json');
         if (!res.ok) return;
         je2026Data = await res.json();
+        // Restore any user edits to jeLines saved in localStorage
+        try {
+          const savedLines = localStorage.getItem(JE_LINES_STORAGE_KEY);
+          if (savedLines) {
+            const parsed = JSON.parse(savedLines);
+            if (Array.isArray(parsed) && parsed.length >= 0) {
+              je2026Data.jeLines = parsed;
+            }
+          }
+        } catch (e) {}
         // Map real 90 CoA accounts into state
         if (je2026Data.coa && je2026Data.coa.length) {
           state.accounts = je2026Data.coa.map(a => ({
@@ -1948,7 +1970,7 @@
             fs: a.fs
           }));
         }
-        // Replace demo journal entries with all real Journal Entries from JE_2026.xlsx
+        // Replace demo journal entries with all real Journal Entries from JE_2026.xlsx (or saved edits)
         if (je2026Data.jeLines && je2026Data.jeLines.length) {
           const grouped = {};
           je2026Data.jeLines.forEach(l => {
@@ -1960,7 +1982,7 @@
                 description: l.desc || ('Journal Entry #' + key),
                 currency: 'USD',
                 rate: 1,
-                status: 'Posted',
+                status: l.status || 'Posted',
                 lines: []
               };
             }
@@ -2127,6 +2149,7 @@
         supa.from('journal_entries').update({ status: newStatus }).eq('id', targetId).then(() => {});
       }
       logAudit(`Set ${targetId} status to ${newStatus}.`);
+      persistJELines();
       saveState();
       toast(`${targetId} → ${newStatus}`);
       render();
@@ -2146,6 +2169,7 @@
         });
       }
       logAudit(`Deleted ${targetId}.`);
+      persistJELines();
       saveState();
       toast(`Deleted ${targetId}`);
       render();
@@ -2252,6 +2276,7 @@
 
       if (typeof pushJE === 'function') pushJE(jeObj);
       logAudit(`Edited Draft ${targetId}: ${description}`);
+      persistJELines();
       saveState();
       closeModal('jeModal');
       toast(`Updated Draft ${targetId}`);
